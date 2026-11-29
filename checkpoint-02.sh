@@ -24,6 +24,7 @@ fi
 
 if [[ "${1:-}" == akun ]]; then
     sed -n 's/^CP2_KASIR_PASSWORD=/ari (kasir): /p; s/^CP2_PEMILIK_PASSWORD=/tia (pemilik): /p' "$cp2_env"
+    python3 keycloak/seed-cp2-extra-users.py akun
     exit
 fi
 
@@ -70,4 +71,5 @@ done
 "${compose[@]}" up -d --wait --wait-timeout 150
 curl -fsS --retry 28 --retry-all-errors --retry-delay 2 --max-time 5 --retry-max-time 75 \
     -o /dev/null http://localhost:8092/realms/jackrabbit/.well-known/openid-configuration
+python3 keycloak/seed-cp2-extra-users.py
 printf 'UI Checkpoint 2: http://localhost:8091\nAkun demo: bash checkpoint-02.sh akun\n'

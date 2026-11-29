@@ -11,7 +11,7 @@ bash checkpoint-02.sh
 bash checkpoint-02.sh akun
 ```
 
-Perintah kedua menampilkan kata sandi demo di terminal lokal. Akun `ari` berperan kasir dan `tia` berperan pemilik. Keduanya disiapkan lewat impor realm untuk stack CP2. File `.env.cp2` dan impor lokal diabaikan Git. Stack menyimpan stok dan transaksi saat dihentikan atau dinyalakan kembali.
+Perintah kedua menampilkan kata sandi demo di terminal lokal. Akun `ari` berperan kasir dan `tia` berperan pemilik. Keduanya disiapkan lewat impor realm untuk stack CP2. Startup juga menyiapkan `melan` sebagai kasir cadangan dan `mina` sebagai pegawai tanpa izin transaksi. File `.env.cp2` dan impor lokal diabaikan Git. Stack menyimpan stok dan transaksi saat dihentikan atau dinyalakan kembali.
 
 | Layanan | Alamat di laptop |
 | --- | --- |
@@ -27,6 +27,11 @@ Perintah kedua menampilkan kata sandi demo di terminal lokal. Akun `ari` berpera
 3. **Buku transaksi.** Klik **Keluar**, lalu masuk sebagai `tia`. Tunjukkan bahwa peran pemilik membuka Buku transaksi. Terapkan tanggal transaksi dalam WIB, buka detail pesanan yang berkode sama, lalu tunjukkan item dan totalnya. Jika transaksi baru belum muncul, muat ulang daftar setelah relay memprosesnya.
 4. **Akses dan galat.** Tunjukkan bukti `401` tanpa token dan `403` untuk role yang tidak berhak. Untuk demo stok kurang, masuk kembali sebagai Ari, tambahkan item melebihi stok, lalu konfirmasi. UI menampilkan alasan penolakan. Klik **Batalkan pesanan tertunda** agar keluar dari transaksi uji. Bukti token kedaluwarsa bisa diperlihatkan dari screenshot supaya demo tidak harus menunggu lima menit.
 5. **Alur data.** POS → API Pemesanan → API Inventori untuk pengurangan stok → Transactional Outbox → RabbitMQ → consumer Operasional → Buku transaksi. UI membaca dan mengubah data lewat API.
+
+## Uji tambahan dengan Melan dan Mina
+
+1. Masuk sebagai `melan`. UI menampilkan Kasir dengan izin yang sama seperti Ari.
+2. Keluar lalu masuk sebagai `mina`. Login berhasil, tetapi UI menampilkan pesan bahwa akun belum memiliki akses ke Kasir atau Buku transaksi. API profil menerima token Mina dan API transaksi menolak dengan HTTP 403.
 
 ## Pemeriksaan sebelum presentasi
 

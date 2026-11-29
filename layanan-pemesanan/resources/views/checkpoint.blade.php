@@ -25,19 +25,13 @@
 
     <main>
         <section id="login-panel" class="login" @if(session()->has('cp2_token')) hidden @endif>
-            <div class="login-identity">
-                <span class="login-mark" aria-hidden="true">JR</span>
-                <span>Jackrabbit Coffee Bar</span>
-            </div>
-            <div class="login-content">
-                <h1>Masuk ke ruang kerja</h1>
-                <p>Gunakan akun pegawai untuk membuka kasir atau buku transaksi.</p>
-                @if(session('login_error'))
-                    <p class="notice error" role="alert">{{ session('login_error') }}</p>
-                @endif
-                <div id="login-notice" class="notice error" role="alert" hidden></div>
-                <a class="primary login-button" href="{{ route('cp2.login') }}">Masuk dengan Keycloak <span aria-hidden="true">→</span></a>
-            </div>
+            <h1>Masuk ke ruang kerja</h1>
+            <p>Gunakan akun pegawai Jackrabbit.</p>
+            @if(session('login_error'))
+                <div class="notice error" role="alert">{{ session('login_error') }}</div>
+            @endif
+            <div id="login-notice" class="notice error" role="alert" hidden></div>
+            <a class="primary login-button" href="{{ route('cp2.login') }}">Masuk dengan Keycloak <span aria-hidden="true">→</span></a>
         </section>
 
         <section id="workspace" class="workspace" hidden>
@@ -48,19 +42,24 @@
             <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
 
             <section id="pos" hidden>
-                <div class="heading"><div><h1>Kasir</h1><p>Pilih menu dan konfirmasi pesanan.</p></div></div>
+                <div class="heading"><h1>Kasir</h1></div>
                 <div class="pos-grid">
                     <section class="panel menu-panel" aria-labelledby="menu-title">
                         <div class="panel-heading">
-                            <div><h2 id="menu-title">Menu</h2><p id="menu-count" aria-live="polite"></p></div>
-                            <label class="search"><span class="visually-hidden">Cari menu</span><input id="menu-search" type="search" placeholder="Cari nama atau kode menu"></label>
+                            <div><h2 id="menu-title">Menu</h2><p class="count" id="menu-count" aria-live="polite"></p></div>
+                            <label class="search"><span class="visually-hidden">Cari menu</span><input id="menu-search" type="search" placeholder="Cari menu"></label>
                         </div>
-                        <div id="menu-list" class="menu-list"></div>
+                        <div class="catalog-columns" aria-hidden="true">
+                            <span>Produk</span><span>Stok</span><span>Harga</span><span></span>
+                        </div>
+                        <div id="menu-list"></div>
                     </section>
                     <form id="sale" class="panel cart" autocomplete="off">
                         <h2>Pesanan saat ini</h2>
-                        <label for="customer-name">Nama pelanggan</label>
-                        <input id="customer-name" type="text" maxlength="120" placeholder="Contoh Ari" required>
+                        <div>
+                            <label for="customer-name">Nama pelanggan</label>
+                            <input id="customer-name" type="text" maxlength="120" required>
+                        </div>
                         <div id="cart-list"></div>
                         <div class="total"><span>Total</span><strong id="cart-total">Rp0</strong></div>
                         <button class="primary" id="checkout" type="submit" disabled>Konfirmasi pesanan</button>
@@ -70,21 +69,21 @@
             </section>
 
             <section id="ledger" hidden>
-                <div class="heading"><div><h1>Buku transaksi</h1><p>Pesanan terkonfirmasi yang diterima Layanan Operasional.</p></div></div>
-                <section class="panel ledger-panel" aria-labelledby="ledger-heading">
-                    <div class="panel-heading">
-                        <div><h2 id="ledger-heading">Daftar transaksi</h2><p id="ledger-count" aria-live="polite"></p></div>
-                        <form id="date-filter" class="filters">
-                            <label for="transaction-date">Tanggal transaksi</label>
-                            <input id="transaction-date" type="date">
-                            <button class="primary" type="submit">Terapkan</button>
-                            <button class="quiet" id="clear-date" type="button">Semua tanggal</button>
-                        </form>
-                    </div>
+                <div class="heading"><h1 id="ledger-heading">Buku transaksi</h1></div>
+                <div class="ledger-toolbar">
+                    <form id="date-filter" class="filters">
+                        <label for="transaction-date">Tanggal transaksi</label>
+                        <input id="transaction-date" type="date">
+                        <button class="primary" type="submit">Terapkan</button>
+                        <button class="quiet" id="clear-date" type="button">Semua tanggal</button>
+                    </form>
+                    <p class="count" id="ledger-count" aria-live="polite"></p>
+                </div>
+                <section class="panel" aria-labelledby="ledger-heading">
                     <div class="table-wrap">
                         <table>
                             <caption class="visually-hidden">Pesanan yang diterima Layanan Operasional</caption>
-                            <thead><tr><th>Pesanan</th><th>Pelanggan</th><th>Waktu WIB</th><th>Status</th><th>Total</th><th>Detail</th></tr></thead>
+                            <thead><tr><th>Pesanan</th><th>Pelanggan</th><th>Waktu WIB</th><th>Status</th><th class="amount">Total</th><th class="detail-action">Detail</th></tr></thead>
                             <tbody id="ledger-rows"></tbody>
                         </table>
                     </div>

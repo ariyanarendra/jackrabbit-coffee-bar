@@ -66,11 +66,12 @@ function renderMenu() {
 
     byId('menu-count').textContent = matches.length + ' item';
     byId('menu-list').innerHTML = matches.length ? matches.map((item) =>
-        '<article class="menu-item"><span class="menu-code">' + html(item.kode_menu) + '</span>' +
-        '<h3>' + html(item.nama_menu) + '</h3><span class="muted">Stok ' + Number(item.stok) + '</span>' +
-        '<div class="menu-actions"><strong>' + money.format(item.harga_satuan) + '</strong>' +
+        '<article class="menu-item"><div class="menu-name"><h3>' + html(item.nama_menu) +
+        '</h3><span class="menu-code">' + html(item.kode_menu) + '</span></div>' +
+        '<span class="menu-stock" aria-label="Stok ' + Number(item.stok) + '">' + Number(item.stok) + '</span>' +
+        '<strong class="menu-price">' + money.format(item.harga_satuan) + '</strong>' +
         '<button type="button" class="add" data-menu="' + html(item.kode_menu) + '" aria-label="Tambah ' +
-        html(item.nama_menu) + '"' + (item.stok <= 0 || pendingCode || working ? ' disabled' : '') + '>Tambah</button></div></article>'
+        html(item.nama_menu) + '"' + (item.stok <= 0 || pendingCode || working ? ' disabled' : '') + '>Tambah</button></article>'
     ).join('') : '<p class="empty">Menu tidak ditemukan.</p>';
 }
 
@@ -200,10 +201,10 @@ async function loadLedger() {
         if (version !== ledgerVersion) return;
         byId('ledger-count').textContent = items.length + ' transaksi';
         byId('ledger-rows').innerHTML = items.length ? items.map((sale) =>
-            '<tr><td><strong>' + html(sale.kode_pesanan) + '</strong></td><td>' + html(sale.nama_pelanggan) +
+            '<tr><td><strong class="order-code">' + html(sale.kode_pesanan) + '</strong></td><td>' + html(sale.nama_pelanggan) +
             '</td><td>' + clock.format(new Date(sale.occurred_at)) + '</td><td><span class="status">' +
-            html(words(sale.status_operasional)) + '</span></td><td>' + money.format(sale.total) +
-            '</td><td><button class="quiet" type="button" data-order="' + html(sale.kode_pesanan) + '">Lihat detail</button></td></tr>'
+            html(words(sale.status_operasional)) + '</span></td><td class="amount">' + money.format(sale.total) +
+            '</td><td class="detail-action"><button class="quiet" type="button" data-order="' + html(sale.kode_pesanan) + '">Lihat detail</button></td></tr>'
         ).join('') : '<tr><td colspan="6" class="empty">Belum ada transaksi pada tanggal ini.</td></tr>';
     } catch (error) {
         if (version !== ledgerVersion) return;
@@ -259,6 +260,7 @@ async function start() {
         byId('workspace').hidden = false;
         const canSell = profile.scope.includes('pesanan:tulis');
         const canReadLedger = profile.scope.includes('operasional:baca');
+        byId('navigation').hidden = !(canSell && canReadLedger);
         byId('nav-pos').hidden = !canSell;
         byId('nav-ledger').hidden = !canReadLedger;
         if (canSell) showSection('pos');
