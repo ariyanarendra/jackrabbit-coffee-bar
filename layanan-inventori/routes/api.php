@@ -1,12 +1,21 @@
 <?php
 
 use App\Http\Controllers\Api\V1\InventoriController;
+use App\Http\Controllers\Api\V1\ProfilSayaController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->middleware('throttle:per-klien')->group(function (): void {
+    Route::get('saya', ProfilSayaController::class)
+        ->middleware('jwt')
+        ->name('inventori.saya');
+
     Route::get('menu/{kode}', [InventoriController::class, 'show'])
         ->middleware('jwt:inventori:baca')
         ->name('inventori.menu.show');
+
+    Route::get('menu/{kode}/riwayat-stok', [InventoriController::class, 'riwayatStok'])
+        ->middleware('jwt:inventori:baca')
+        ->name('inventori.menu.riwayat-stok');
 
     Route::post('stok/cek', [InventoriController::class, 'cekStok'])
         ->middleware('jwt:inventori:baca')

@@ -6,6 +6,7 @@ use App\Exceptions\KonflikIdempotensiException;
 use App\Exceptions\StokTidakMencukupiException;
 use App\Models\Menu;
 use App\Models\PenguranganStok;
+use App\Models\RiwayatStok;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 
@@ -13,10 +14,16 @@ class KurangiStokAction
 {
     /**
      * @param  list<array{kode_menu: string, jumlah: int}>  $items
+     * @param  array{sub: string, username: string}|null  $pengguna
      * @return array{kode_pesanan: string, status: string}
      */
-    public function handle(string $kodePesanan, array $items): array
-    {
+    public function handle(
+        string $kodePesanan,
+        array $items,
+        ?string $klien = null,
+        ?array $pengguna = null,
+    ): array {
+        $oleh = $pengguna['username'] ?? ($klien === null ? 'tidak-diketahui' : 'klien:'.$klien);
         $itemsTerurut = collect($items)
             ->map(fn (array $item): array => [
                 'kode_menu' => $item['kode_menu'],
@@ -35,6 +42,9 @@ class KurangiStokAction
             $kodePesanan,
             $itemsTerurut,
             $payloadHash,
+            $klien,
+            $pengguna,
+            $oleh,
         ): array {
             $penguranganSebelumnya = PenguranganStok::query()
                 ->where('kode_pesanan', $kodePesanan)
@@ -80,10 +90,19 @@ class KurangiStokAction
             }
 
             foreach ($itemsTerurut as $item) {
-                $menus->get($item['kode_menu'])->decrement(
-                    'stok',
-                    $item['jumlah'],
-                );
+                $menu = $menus->get($item['kode_menu']);
+                $menu->decrement('stok', $item['jumlah']);
+
+                RiwayatStok::query()->create([
+                    'menu_id' => $menu->id,
+                    'kode_pesanan' => $kodePesanan,
+                    'perubahan' => -$item['jumlah'],
+                    'alasan' => 'penjualan',
+                    'stok_sesudah' => $menu->stok,
+                    'oleh' => $oleh,
+                    'sub' => $pengguna['sub'] ?? null,
+                    'klien' => $klien ?? 'tidak-diketahui',
+                ]);
             }
 
             PenguranganStok::query()->create([

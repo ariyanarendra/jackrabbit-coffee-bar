@@ -16,7 +16,9 @@ use ValueError;
 
 class VerifikasiJwt
 {
-    public function handle(Request $request, Closure $next, string $scopeWajib): Response
+    private const PERAN_PEGAWAI = ['kasir', 'pemilik'];
+
+    public function handle(Request $request, Closure $next, ?string $scopeWajib = null): Response
     {
         $token = $request->bearerToken();
 
@@ -56,7 +58,7 @@ class VerifikasiJwt
         $scopeToken = $klaim->scope ?? '';
         $daftarScope = is_string($scopeToken) ? explode(' ', $scopeToken) : [];
 
-        if (! in_array($scopeWajib, $daftarScope, true)) {
+        if ($scopeWajib !== null && ! in_array($scopeWajib, $daftarScope, true)) {
             return $this->tolak(
                 $request,
                 403,
@@ -66,7 +68,32 @@ class VerifikasiJwt
             );
         }
 
+        $pengguna = null;
+
+        if ($klien === 'kasir-web') {
+            $sub = $klaim->sub ?? null;
+            $username = $klaim->preferred_username ?? null;
+
+            if (! is_string($sub) || $sub === '' || ! is_string($username) || $username === '') {
+                return $this->tokenTidakValid($request);
+            }
+
+            $nama = $klaim->name ?? null;
+            $peran = $klaim->realm_access->roles ?? [];
+
+            $pengguna = [
+                'sub' => $sub,
+                'username' => $username,
+                'nama' => is_string($nama) ? $nama : null,
+                'peran' => is_array($peran)
+                    ? array_values(array_intersect(self::PERAN_PEGAWAI, array_filter($peran, 'is_string')))
+                    : [],
+            ];
+        }
+
         $request->attributes->set('klien', $klien);
+        $request->attributes->set('pengguna', $pengguna);
+        $request->attributes->set('scope', array_values(array_filter($daftarScope, fn (string $scope): bool => $scope !== '')));
 
         return $next($request);
     }
