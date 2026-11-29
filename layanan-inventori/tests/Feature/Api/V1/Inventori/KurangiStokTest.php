@@ -5,10 +5,18 @@ namespace Tests\Feature\Api\V1\Inventori;
 use App\Models\Menu;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Tests\TestCase;
+use App\Http\Middleware\VerifikasiJwt;
 
 class KurangiStokTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->withoutMiddleware(VerifikasiJwt::class);
+    }
 
     public function test_stok_mencukupi_dapat_dikurangi_secara_atomik(): void
     {
