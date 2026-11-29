@@ -1,0 +1,185 @@
+{
+    "realm": "jackrabbit",
+    "enabled": true,
+    "displayName": "Jackrabbit Coffee Bar",
+    "accessTokenLifespan": 300,
+    "registrationAllowed": false,
+    "clientScopes": [
+        {
+            "name": "pesanan:baca",
+            "protocol": "openid-connect",
+            "attributes": {
+                "include.in.token.scope": "true",
+                "display.on.consent.screen": "false"
+            }
+        },
+        {
+            "name": "pesanan:tulis",
+            "protocol": "openid-connect",
+            "attributes": {
+                "include.in.token.scope": "true",
+                "display.on.consent.screen": "false"
+            }
+        },
+        {
+            "name": "inventori:baca",
+            "protocol": "openid-connect",
+            "attributes": {
+                "include.in.token.scope": "true",
+                "display.on.consent.screen": "false"
+            }
+        },
+        {
+            "name": "inventori:tulis",
+            "protocol": "openid-connect",
+            "attributes": {
+                "include.in.token.scope": "true",
+                "display.on.consent.screen": "false"
+            }
+        },
+        {
+            "name": "operasional:baca",
+            "protocol": "openid-connect",
+            "attributes": {
+                "include.in.token.scope": "true",
+                "display.on.consent.screen": "false"
+            }
+        },
+        {
+            "name": "operasional:tulis",
+            "protocol": "openid-connect",
+            "attributes": {
+                "include.in.token.scope": "true",
+                "display.on.consent.screen": "false"
+            }
+        }
+    ],
+    "clients": [
+        {
+            "clientId": "kasir",
+            "enabled": true,
+            "protocol": "openid-connect",
+            "publicClient": false,
+            "secret": "${JACKRABBIT_KASIR_SECRET}",
+            "clientAuthenticatorType": "client-secret",
+            "serviceAccountsEnabled": true,
+            "standardFlowEnabled": false,
+            "directAccessGrantsEnabled": false,
+            "fullScopeAllowed": false,
+            "defaultClientScopes": [
+                "pesanan:baca",
+                "pesanan:tulis"
+            ],
+            "optionalClientScopes": [],
+            "protocolMappers": [
+                {
+                    "name": "audience-layanan-pemesanan",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-audience-mapper",
+                    "config": {
+                        "included.custom.audience": "layanan-pemesanan",
+                        "access.token.claim": "true",
+                        "id.token.claim": "false"
+                    }
+                }
+            ]
+        },
+        {
+            "clientId": "laporan",
+            "enabled": true,
+            "protocol": "openid-connect",
+            "publicClient": false,
+            "secret": "${JACKRABBIT_LAPORAN_SECRET}",
+            "clientAuthenticatorType": "client-secret",
+            "serviceAccountsEnabled": true,
+            "standardFlowEnabled": false,
+            "directAccessGrantsEnabled": false,
+            "fullScopeAllowed": false,
+            "defaultClientScopes": [
+                "pesanan:baca",
+                "inventori:baca"
+            ],
+            "optionalClientScopes": [],
+            "protocolMappers": [
+                {
+                    "name": "audience-layanan-pemesanan",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-audience-mapper",
+                    "config": {
+                        "included.custom.audience": "layanan-pemesanan",
+                        "access.token.claim": "true",
+                        "id.token.claim": "false"
+                    }
+                },
+                {
+                    "name": "audience-layanan-inventori",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-audience-mapper",
+                    "config": {
+                        "included.custom.audience": "layanan-inventori",
+                        "access.token.claim": "true",
+                        "id.token.claim": "false"
+                    }
+                }
+            ]
+        },
+        {
+            "clientId": "layanan-pemesanan",
+            "enabled": true,
+            "protocol": "openid-connect",
+            "publicClient": false,
+            "secret": "${JACKRABBIT_PEMESANAN_SECRET}",
+            "clientAuthenticatorType": "client-secret",
+            "serviceAccountsEnabled": true,
+            "standardFlowEnabled": false,
+            "directAccessGrantsEnabled": false,
+            "fullScopeAllowed": false,
+            "defaultClientScopes": [
+                "inventori:baca",
+                "inventori:tulis"
+            ],
+            "optionalClientScopes": [],
+            "protocolMappers": [
+                {
+                    "name": "audience-layanan-inventori",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-audience-mapper",
+                    "config": {
+                        "included.custom.audience": "layanan-inventori",
+                        "access.token.claim": "true",
+                        "id.token.claim": "false"
+                    }
+                }
+            ]
+        },
+        {
+            "clientId": "operasional",
+            "enabled": true,
+            "protocol": "openid-connect",
+            "publicClient": false,
+            "secret": "${JACKRABBIT_OPERASIONAL_SECRET}",
+            "clientAuthenticatorType": "client-secret",
+            "serviceAccountsEnabled": true,
+            "standardFlowEnabled": false,
+            "directAccessGrantsEnabled": false,
+            "fullScopeAllowed": false,
+            "defaultClientScopes": [
+                "operasional:baca",
+                "operasional:tulis"
+            ],
+            "optionalClientScopes": [],
+            "protocolMappers": [
+                {
+                    "name": "audience-layanan-operasional",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-audience-mapper",
+                    "config": {
+                        "included.custom.audience": "layanan-operasional",
+                        "access.token.claim": "true",
+                        "id.token.claim": "false"
+                    }
+                }
+            ]
+        }
+    ]
+}

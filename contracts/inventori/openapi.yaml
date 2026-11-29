@@ -28,6 +28,8 @@ paths:
       description: >
         Mengambil nama, harga, dan stok menu berdasarkan kode menu.
         Data dari Layanan Inventori menjadi sumber kebenaran.
+      security:
+        - JackrabbitOAuth: ['inventori:baca']
       parameters:
         - name: kode
           in: path
@@ -49,6 +51,12 @@ paths:
                   nama_menu: Cafe Latte
                   harga_satuan: 25000
                   stok: 20
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/ScopeTidakCukup'
+        '429':
+          $ref: '#/components/responses/TerlaluBanyakPermintaan'
         '404':
           $ref: '#/components/responses/MenuTidakDitemukan'
         '500':
@@ -64,6 +72,8 @@ paths:
         Memeriksa ketersediaan seluruh item tanpa mengurangi stok.
         Hasil keseluruhan tersedia hanya bernilai true apabila semua
         item memiliki stok yang mencukupi.
+      security:
+        - JackrabbitOAuth: ['inventori:baca']
       requestBody:
         required: true
         content:
@@ -95,6 +105,12 @@ paths:
                       jumlah_diminta: 1
                       stok_tersedia: 10
                       tersedia: true
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/ScopeTidakCukup'
+        '429':
+          $ref: '#/components/responses/TerlaluBanyakPermintaan'
         '404':
           $ref: '#/components/responses/MenuTidakDitemukan'
         '422':
@@ -113,6 +129,8 @@ paths:
         digunakan sebagai kunci idempotensi. Pengulangan request dengan
         kode_pesanan dan payload yang sama tidak boleh mengurangi stok
         untuk kedua kalinya.
+      security:
+        - JackrabbitOAuth: ['inventori:tulis']
       requestBody:
         required: true
         content:
@@ -137,6 +155,12 @@ paths:
                 data:
                   kode_pesanan: PSN-000001
                   status: stok_dikurangi
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/ScopeTidakCukup'
+        '429':
+          $ref: '#/components/responses/TerlaluBanyakPermintaan'
         '404':
           $ref: '#/components/responses/MenuTidakDitemukan'
         '409':
@@ -147,7 +171,58 @@ paths:
           $ref: '#/components/responses/KesalahanInternal'
 
 components:
+  securitySchemes:
+    JackrabbitOAuth:
+      type: oauth2
+      description: Token aplikasi dari realm Jackrabbit untuk Layanan Inventori
+      flows:
+        clientCredentials:
+          tokenUrl: http://localhost:8083/realms/jackrabbit/protocol/openid-connect/token
+          scopes:
+            'inventori:baca': Melihat menu dan memeriksa stok
+            'inventori:tulis': Mengurangi stok untuk pesanan
+
   responses:
+    TidakTerautentikasi:
+      description: Token tidak disertakan, tidak valid, atau sudah kedaluwarsa
+      headers:
+        WWW-Authenticate:
+          description: Tantangan autentikasi Bearer untuk mengambil atau memperbarui token
+          schema:
+            type: string
+          example: 'Bearer realm="jackrabbit"'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+    ScopeTidakCukup:
+      description: Token valid tetapi tidak memiliki scope yang diperlukan
+      headers:
+        WWW-Authenticate:
+          description: Scope Bearer yang dibutuhkan untuk menjalankan operasi
+          schema:
+            type: string
+          example: 'Bearer error="insufficient_scope", scope="inventori:tulis"'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+    TerlaluBanyakPermintaan:
+      description: Jumlah permintaan klien telah melewati batas per menit
+      headers:
+        Retry-After:
+          description: Jumlah detik sebelum klien dapat mencoba kembali
+          schema:
+            type: integer
+            minimum: 0
+          example: 30
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
     MenuTidakDitemukan:
       description: Menu tidak ditemukan
       content:

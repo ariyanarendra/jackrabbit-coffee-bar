@@ -6,9 +6,17 @@ use App\Actions\Inventori\KurangiStokAction;
 use Mockery\MockInterface;
 use RuntimeException;
 use Tests\TestCase;
+use App\Http\Middleware\VerifikasiJwt;
 
 class KesalahanInternalTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->withoutMiddleware(VerifikasiJwt::class);
+    }
+
     public function test_unexpected_error_returns_problem_details_500(): void
     {
         $this->mock(

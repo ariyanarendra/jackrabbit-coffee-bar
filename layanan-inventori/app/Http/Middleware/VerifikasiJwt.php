@@ -1,0 +1,130 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use Closure;
+use Exception;
+use Firebase\JWT\JWK;
+use Firebase\JWT\JWT;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Symfony\Component\HttpFoundation\Response;
+use TypeError;
+use UnexpectedValueException;
+use ValueError;
+
+class VerifikasiJwt
+{
+    public function handle(Request $request, Closure $next, string $scopeWajib): Response
+    {
+        $token = $request->bearerToken();
+
+        if ($token === null || $token === '') {
+            return $this->tolak(
+                $request,
+                401,
+                'Autentikasi diperlukan',
+                'Sertakan access token pada header Authorization.',
+                'Bearer realm="jackrabbit"',
+            );
+        }
+
+        $leewayAwal = JWT::$leeway;
+
+        try {
+            JWT::$leeway = (int) config('oidc.leeway');
+            $klaim = JWT::decode($token, JWK::parseKeySet($this->jwks(), 'RS256'));
+        } catch (Exception|TypeError|ValueError) {
+            return $this->tokenTidakValid($request);
+        } finally {
+            JWT::$leeway = $leewayAwal;
+        }
+
+        $klien = $klaim->azp ?? null;
+
+        if (
+            ($klaim->iss ?? null) !== config('oidc.issuer')
+            || ! in_array(config('oidc.audience'), (array) ($klaim->aud ?? []), true)
+            || ! is_int($klaim->exp ?? null)
+            || ! is_string($klien)
+            || $klien === ''
+        ) {
+            return $this->tokenTidakValid($request);
+        }
+
+        $scopeToken = $klaim->scope ?? '';
+        $daftarScope = is_string($scopeToken) ? explode(' ', $scopeToken) : [];
+
+        if (! in_array($scopeWajib, $daftarScope, true)) {
+            return $this->tolak(
+                $request,
+                403,
+                'Akses ditolak',
+                'Access token tidak memiliki scope yang diperlukan.',
+                'Bearer error="insufficient_scope", scope="'.$scopeWajib.'"',
+            );
+        }
+
+        $request->attributes->set('klien', $klien);
+
+        return $next($request);
+    }
+
+    private function jwks(): array
+    {
+        $url = (string) config('oidc.jwks_url');
+
+        return Cache::remember('oidc.jwks:'.hash('sha256', $url), 600, function () use ($url): array {
+            $data = Http::timeout(5)->get($url)->throw()->json();
+
+            if (! is_array($data) || ! is_array($data['keys'] ?? null)) {
+                throw new UnexpectedValueException('Format JWKS tidak valid.');
+            }
+
+            $kunci = array_values(array_filter(
+                $data['keys'],
+                fn ($key): bool => is_array($key)
+                    && ($key['kty'] ?? null) === 'RSA'
+                    && ($key['use'] ?? 'sig') === 'sig'
+                    && ($key['alg'] ?? 'RS256') === 'RS256',
+            ));
+
+            if ($kunci === []) {
+                throw new UnexpectedValueException('Kunci penandatangan RS256 tidak ditemukan.');
+            }
+
+            return ['keys' => $kunci];
+        });
+    }
+
+    private function tokenTidakValid(Request $request): Response
+    {
+        return $this->tolak(
+            $request,
+            401,
+            'Token tidak valid',
+            'Access token tidak dapat diverifikasi atau sudah kedaluwarsa.',
+            'Bearer realm="jackrabbit"',
+        );
+    }
+
+    private function tolak(
+        Request $request,
+        int $status,
+        string $judul,
+        string $detail,
+        string $tantangan,
+    ): Response {
+        return response()->json([
+            'type' => 'about:blank',
+            'title' => $judul,
+            'status' => $status,
+            'detail' => $detail,
+            'instance' => $request->getPathInfo(),
+        ], $status, [
+            'Content-Type' => 'application/problem+json',
+            'WWW-Authenticate' => $tantangan,
+        ]);
+    }
+}
