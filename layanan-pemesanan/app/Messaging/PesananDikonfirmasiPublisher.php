@@ -2,14 +2,14 @@
 
 namespace App\Messaging;
 
-use App\Models\Pesanan;
-use Illuminate\Support\Str;
+use App\Models\Outbox;
 use PhpAmqpLib\Connection\AMQPStreamConnection;
 use PhpAmqpLib\Message\AMQPMessage;
+use RuntimeException;
 
 class PesananDikonfirmasiPublisher
 {
-    public function publish(Pesanan $pesanan): void
+    public function publish(Outbox $pesan): void
     {
         $connection = new AMQPStreamConnection(
             (string) config('services.rabbitmq.host'),
@@ -19,71 +19,47 @@ class PesananDikonfirmasiPublisher
             (string) config('services.rabbitmq.vhost'),
         );
 
-        $channel = $connection->channel();
-
         try {
-            $exchange = (string) config(
-                'services.rabbitmq.exchange',
-            );
+            $channel = $connection->channel();
 
-            $routingKey = (string) config(
-                'services.rabbitmq.routing_key',
-            );
+            try {
+                $exchange = (string) config('services.rabbitmq.exchange');
+                $channel->exchange_declare($exchange, 'topic', false, true, false);
 
-            $channel->exchange_declare(
-                $exchange,
-                'topic',
-                false,
-                true,
-                false,
-            );
+                $diterima = false;
+                $dikembalikan = false;
 
-            $eventId = (string) Str::uuid();
+                $channel->set_ack_handler(function () use (&$diterima): void {
+                    $diterima = true;
+                });
 
-            $payload = [
-                'event_id' => $eventId,
-                'event_name' => 'PesananDikonfirmasi',
-                'occurred_at' => now()->toIso8601String(),
-                'data' => [
-                    'kode_pesanan' => $pesanan->kode_pesanan,
-                    'kanal' => $pesanan->kanal,
-                    'nama_pelanggan' => $pesanan->nama_pelanggan,
-                    'status' => $pesanan->status,
-                    'total' => $pesanan->total,
-                    'items' => $pesanan->items
-                        ->map(fn ($item): array => [
-                            'kode_menu' => $item->kode_menu,
-                            'nama_menu' => $item->nama_menu,
-                            'jumlah' => $item->jumlah,
-                            'harga_satuan' => $item->harga_satuan,
-                            'subtotal' => $item->subtotal,
-                        ])
-                        ->values()
-                        ->all(),
-                ],
-            ];
+                $channel->set_return_listener(function () use (&$dikembalikan): void {
+                    $dikembalikan = true;
+                });
 
-            $message = new AMQPMessage(
-                json_encode($payload, JSON_THROW_ON_ERROR),
-                [
-                    'content_type' => 'application/json',
-                    'delivery_mode' => 2,
-                    'message_id' => $eventId,
-                    'type' => 'PesananDikonfirmasi',
-                    'timestamp' => time(),
-                    'app_id' => 'layanan-pemesanan',
-                ],
-            );
+                $message = new AMQPMessage(
+                    json_encode($pesan->payload, JSON_THROW_ON_ERROR),
+                    [
+                        'content_type' => 'application/json',
+                        'delivery_mode' => 2,
+                        'message_id' => $pesan->message_id,
+                        'type' => $pesan->jenis,
+                        'timestamp' => time(),
+                        'app_id' => 'layanan-pemesanan',
+                    ],
+                );
 
-            $channel->confirm_select();
-            $channel->basic_publish(
-                $message,
-                $exchange,
-                $routingKey,
-            );
-            $channel->wait_for_pending_acks_returns(5.0);
+                $channel->confirm_select();
+                $channel->basic_publish($message, $exchange, $pesan->routing_key, true);
+                $channel->wait_for_pending_acks_returns(5.0);
+
+                if (! $diterima || $dikembalikan) {
+                    throw new RuntimeException("RabbitMQ gagal merutekan atau mengonfirmasi pesan {$pesan->message_id}.");
+                }
+            } finally {
+                $channel->close();
+            }
         } finally {
-            $channel->close();
             $connection->close();
         }
     }

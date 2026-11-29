@@ -75,7 +75,7 @@ paths:
         - Pesanan
       operationId: konfirmasiPesanan
       summary: Mengonfirmasi pesanan
-      description: Memeriksa pesanan dan stok Inventori, mengurangi stok, mengubah status menjadi dikonfirmasi, lalu menerbitkan event PesananDikonfirmasi.
+      description: Mengurangi stok Inventori, lalu menyimpan status dikonfirmasi dan event PesananDikonfirmasi dalam satu transaksi. Relay mengirim event ke RabbitMQ secara asinkron.
       responses:
         '200':
           description: Pesanan berhasil dikonfirmasi

@@ -4,7 +4,7 @@ namespace App\Actions\Pesanan;
 
 use App\Exceptions\StatusPesananTidakValidException;
 use App\Integrations\Inventori\InventoriClient;
-use App\Messaging\PesananDikonfirmasiPublisher;
+use App\Models\Outbox;
 use App\Models\Pesanan;
 use Illuminate\Support\Facades\DB;
 
@@ -12,7 +12,6 @@ class KonfirmasiPesananAction
 {
     public function __construct(
         private readonly InventoriClient $inventori,
-        private readonly PesananDikonfirmasiPublisher $publisher,
     ) {}
 
     public function handle(string $kode): Pesanan
@@ -39,7 +38,7 @@ class KonfirmasiPesananAction
 
             $pesanan->refresh()->load('items');
 
-            $this->publisher->publish($pesanan);
+            Outbox::catatPesananDikonfirmasi($pesanan);
 
             return $pesanan;
         });
