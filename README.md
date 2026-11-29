@@ -589,8 +589,9 @@ Pada proses ini Pemesanan:
 1. mengambil data pesanan dan item;
 2. memastikan status masih `menunggu`;
 3. memanggil endpoint pengurangan stok Inventori;
-4. mengubah status menjadi `dikonfirmasi`;
-5. menerbitkan event `PesananDikonfirmasi`.
+4. mengubah status menjadi `dikonfirmasi` dan mencatat event `PesananDikonfirmasi` ke tabel `outbox` dalam satu transaksi.
+
+Relay mengirim event ke RabbitMQ setelah transaksi tersebut berhasil.
 
 ## 10.4 Membatalkan Pesanan
 
@@ -1423,10 +1424,10 @@ Pengujian mencakup:
 
 | Layanan | Test lulus | Assertions | Hasil |
 | --- | ---: | ---: | --- |
-| Pemesanan | 15 | 160 | PASS |
+| Pemesanan | 17 | 192 | PASS |
 | Inventori | 15 | 116 | PASS |
 | Operasional | 12 | 72 | PASS |
-| **Total** | **42** | **348** | **PASS** |
+| **Total** | **44** | **380** | **PASS** |
 
 Jumlah test dapat berubah ketika test baru ditambahkan. Target utama adalah seluruh test lulus tanpa kegagalan.
 
@@ -1441,7 +1442,14 @@ Gunakan terminal terpisah untuk setiap layanan. Pastikan semua container aktif d
 ```bash
 cd ~/jackrabbit-coffee-bar/layanan-pemesanan
 vendor/bin/sail up -d
+vendor/bin/sail artisan migrate --no-interaction
 vendor/bin/sail ps
+```
+
+Setelah consumer Operasional aktif, jalankan relay di terminal terpisah dari folder yang sama.
+
+```bash
+vendor/bin/sail artisan outbox:relay --terus
 ```
 
 ## 23.2 Terminal 2 — Inventori
@@ -1513,7 +1521,7 @@ Hasil yang diharapkan:
 
 1. status pesanan berubah menjadi `dikonfirmasi`;
 2. stok `MNU-DEMO-001` berkurang dari 10 menjadi 8;
-3. event `PesananDikonfirmasi` diterbitkan;
+3. relay menerbitkan event `PesananDikonfirmasi` dari `outbox`;
 4. consumer menerima event;
 5. data muncul pada Layanan Operasional.
 
@@ -1743,6 +1751,7 @@ npm run validate:asyncapi
 | Database terpisah per layanan | Berjalan |
 | Integrasi REST Pemesanan–Inventori | Berjalan |
 | RabbitMQ publisher | Berjalan |
+| Transactional Outbox P06 | Berjalan melalui `outbox:relay` |
 | RabbitMQ consumer otomatis | Berjalan |
 | Event `PesananDikonfirmasi` | Berjalan |
 | Idempotensi pengurangan stok | Berjalan |
@@ -1768,22 +1777,52 @@ Keterbatasan Checkpoint 1:
 - belum terhubung langsung ke Gojek, GrabFood, ShopeeFood, dan Luna iPad;
 - belum mempunyai antarmuka pengguna khusus;
 - belum menerapkan autentikasi dan otorisasi;
-- belum menggunakan transactional outbox;
 - belum mempunyai dead-letter queue;
-- belum mempunyai strategi retry terukur;
+- relay mencoba ulang pada putaran berikutnya dengan jeda tetap;
 - belum mempunyai monitoring dan logging terpusat;
 - masih dijalankan pada lingkungan lokal.
 
 Pengembangan berikutnya:
 
-- transactional outbox dan publisher terpisah;
-- retry dan dead-letter queue;
+- backoff untuk retry dan dead-letter queue;
 - autentikasi dan otorisasi berbasis peran;
 - antarmuka kasir, inventori, dan operasional;
 - continuous integration;
 - centralized logging dan monitoring;
 - deployment pada cluster atau cloud;
 - pengujian konkurensi dan pemulihan kegagalan.
+
+## Skenario uji Transactional Outbox P06
+
+Gunakan pesanan dan stok demo pada lingkungan lokal. Jalankan relay sekali dengan
+`vendor/bin/sail artisan outbox:relay` atau secara berulang dengan
+`vendor/bin/sail artisan outbox:relay --terus`.
+
+1. **RabbitMQ mati dan pulih.** Di Pemesanan, jalankan `vendor/bin/sail stop rabbitmq`
+   lalu konfirmasi satu pesanan demo dengan stok yang cukup. Respons tetap HTTP 200.
+   Periksa bahwa rekaman `outbox` pesanan berisi `dikirim_pada` bernilai NULL.
+   Relay menampilkan peringatan dan mempertahankan pesan. Hidupkan broker dengan
+   `vendor/bin/sail start rabbitmq`, tunggu sampai sehat, dan pastikan consumer
+   Operasional aktif. Jika perlu, restart consumer dari folder Operasional dengan
+   `vendor/bin/sail restart rabbitmq-consumer`. Jalankan relay sekali lagi jika
+   mode terus-menerus sedang berhenti. Periksa `dikirim_pada` dan buka pesanan
+   dengan kode yang sama di API Operasional.
+2. **Pesan terkirim ulang.** Untuk pesanan demo yang sama, kosongkan kembali
+   `dikirim_pada` pada satu baris berikut, lalu jalankan relay lagi. Ganti
+   `KODE_PESANAN` dengan kode demo yang benar.
+
+   ```bash
+   vendor/bin/sail artisan tinker --execute='App\Models\Outbox::query()->where("payload->data->kode_pesanan", "KODE_PESANAN")->whereNotNull("dikirim_pada")->sole()->update(["dikirim_pada" => null]);'
+   vendor/bin/sail artisan outbox:relay
+   ```
+
+   `message_id` dan `event_id` tetap sama. Pada daftar Operasional, kode pesanan
+   tetap muncul sekali karena consumer mengenali event yang sudah diproses.
+
+Transaksi outbox mencakup database Pemesanan. Jika pencatatan event gagal setelah
+Inventori mengurangi stok, status pesanan kembali `menunggu`. Inventori mengenali
+konfirmasi ulang dengan kode pesanan yang sama sehingga stok hanya dikurangi sekali.
+Pengembalian stok secara otomatis memerlukan mekanisme kompensasi lintas layanan.
 
 ---
 

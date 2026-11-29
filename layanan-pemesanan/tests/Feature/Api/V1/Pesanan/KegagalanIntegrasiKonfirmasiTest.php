@@ -3,6 +3,7 @@
 namespace Tests\Feature\Api\V1\Pesanan;
 
 use App\Messaging\PesananDikonfirmasiPublisher;
+use App\Models\Outbox;
 use App\Models\Pesanan;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -34,6 +35,7 @@ class KegagalanIntegrasiKonfirmasiTest extends TestCase
     {
         $this->buatPesananMenunggu();
 
+        Http::preventStrayRequests();
         Http::fake([
             self::TOKEN_URL => Http::response([
                 'access_token' => 'token-inventori-uji',
@@ -86,12 +88,14 @@ class KegagalanIntegrasiKonfirmasiTest extends TestCase
             'kode_pesanan' => 'PSN-000001',
             'status' => 'menunggu',
         ]);
+        $this->assertDatabaseEmpty('outbox');
     }
 
-    public function test_gagal_menerbitkan_event_merollback_status_pesanan(): void
+    public function test_gagal_mencatat_outbox_merollback_status_pesanan_dan_returns_500(): void
     {
         $this->buatPesananMenunggu();
 
+        Http::preventStrayRequests();
         Http::fake([
             self::TOKEN_URL => Http::response([
                 'access_token' => 'token-inventori-uji',
@@ -108,16 +112,9 @@ class KegagalanIntegrasiKonfirmasiTest extends TestCase
 
         $this->mock(
             PesananDikonfirmasiPublisher::class,
-            function (MockInterface $mock): void {
-                $mock->shouldReceive('publish')
-                    ->once()
-                    ->andThrow(
-                        new RuntimeException(
-                            'Simulasi RabbitMQ tidak tersedia.',
-                        ),
-                    );
-            },
+            fn (MockInterface $mock) => $mock->shouldReceive('publish')->zeroOrMoreTimes(),
         );
+        Outbox::creating(static fn () => throw new RuntimeException('Simulasi gagal menyimpan outbox.'));
 
         $response = $this->postJson(
             '/api/v1/pesanan/PSN-000001/konfirmasi',
@@ -147,6 +144,7 @@ class KegagalanIntegrasiKonfirmasiTest extends TestCase
             'kode_pesanan' => 'PSN-000001',
             'status' => 'menunggu',
         ]);
+        $this->assertDatabaseEmpty('outbox');
     }
 
     public function test_token_keycloak_ditolak_sebelum_stok_dikurangi(): void

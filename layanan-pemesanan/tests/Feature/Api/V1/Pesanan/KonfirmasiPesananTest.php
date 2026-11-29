@@ -3,6 +3,7 @@
 namespace Tests\Feature\Api\V1\Pesanan;
 
 use App\Messaging\PesananDikonfirmasiPublisher;
+use App\Models\Outbox;
 use App\Models\Pesanan;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -64,13 +65,7 @@ class KonfirmasiPesananTest extends TestCase
         $this->mock(
             PesananDikonfirmasiPublisher::class,
             function (MockInterface $mock): void {
-                $mock->shouldReceive('publish')
-                    ->once()
-                    ->withArgs(
-                        fn (Pesanan $pesanan): bool => $pesanan->kode_pesanan === 'PSN-000001'
-                            && $pesanan->status === 'dikonfirmasi'
-                            && $pesanan->relationLoaded('items'),
-                    );
+                $mock->shouldNotReceive('publish');
             },
         );
 
@@ -117,6 +112,28 @@ class KonfirmasiPesananTest extends TestCase
             'kode_pesanan' => 'PSN-000001',
             'status' => 'dikonfirmasi',
         ]);
+
+        $this->assertDatabaseCount('outbox', 1);
+        $pesan = Outbox::query()->sole();
+
+        $this->assertSame('pesanan.dikonfirmasi', $pesan->routing_key);
+        $this->assertSame('PesananDikonfirmasi', $pesan->jenis);
+        $this->assertNull($pesan->dikirim_pada);
+        $this->assertSame($pesan->message_id, $pesan->payload['event_id']);
+        $this->assertSame('PesananDikonfirmasi', $pesan->payload['event_name']);
+        $data = $pesan->payload['data'];
+        $this->assertSame('PSN-000001', $data['kode_pesanan']);
+        $this->assertSame('grabfood', $data['kanal']);
+        $this->assertSame('Andi', $data['nama_pelanggan']);
+        $this->assertSame('dikonfirmasi', $data['status']);
+        $this->assertSame(50000, $data['total']);
+        $this->assertCount(1, $data['items']);
+        $item = $data['items'][0];
+        $this->assertSame('MNU-001', $item['kode_menu']);
+        $this->assertSame('Cafe Latte', $item['nama_menu']);
+        $this->assertSame(2, $item['jumlah']);
+        $this->assertSame(25000, $item['harga_satuan']);
+        $this->assertSame(50000, $item['subtotal']);
     }
 
     public function test_pesanan_dibatalkan_tidak_dapat_dikonfirmasi(): void
