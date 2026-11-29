@@ -20,6 +20,7 @@ class InventoriClient
             ->acceptJson()
             ->asJson()
             ->timeout(5)
+            ->withToken($this->ambilAccessToken())
             ->post('/api/v1/stok/kurangi', [
                 'kode_pesanan' => $pesanan->kode_pesanan,
                 'items' => $pesanan->items
@@ -51,5 +52,34 @@ class InventoriClient
                 'Respons layanan Inventori tidak sesuai kontrak.',
             );
         }
+    }
+
+    private function ambilAccessToken(): string
+    {
+        $tokenUrl = config('services.inventori.oauth.token_url');
+        $clientId = config('services.inventori.oauth.client_id');
+        $clientSecret = config('services.inventori.oauth.client_secret');
+
+        if (
+            ! is_string($tokenUrl) || trim($tokenUrl) === ''
+            || ! is_string($clientId) || trim($clientId) === ''
+            || ! is_string($clientSecret) || trim($clientSecret) === ''
+        ) {
+            throw new UnexpectedValueException('Konfigurasi OAuth Inventori belum lengkap.');
+        }
+
+        $token = Http::asForm()
+            ->acceptJson()
+            ->withBasicAuth($clientId, $clientSecret)
+            ->timeout(5)
+            ->post($tokenUrl, ['grant_type' => 'client_credentials'])
+            ->throw()
+            ->json('access_token');
+
+        if (! is_string($token) || trim($token) === '') {
+            throw new UnexpectedValueException('Keycloak tidak mengembalikan access token Inventori.');
+        }
+
+        return $token;
     }
 }
