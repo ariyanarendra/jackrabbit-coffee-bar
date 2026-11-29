@@ -11,6 +11,8 @@ info:
     url: https://github.com/ariyanarendra/jackrabbit-coffee-bar
 
 servers:
+  - url: http://localhost:8093/api/v1
+    description: Demo Checkpoint 2
   - url: /api/v1
     description: Base path API versi 1
 
@@ -50,6 +52,37 @@ paths:
                   klien: kasir-web
         '401':
           $ref: '#/components/responses/TidakTerautentikasi'
+        '429':
+          $ref: '#/components/responses/TerlaluBanyakPermintaan'
+        '500':
+          $ref: '#/components/responses/KesalahanInternal'
+
+  /menu:
+    get:
+      tags:
+        - Inventori
+      operationId: daftarMenu
+      summary: Menampilkan katalog menu
+      description: Mengambil nama, harga, dan stok untuk tampilan kasir.
+      security:
+        - JackrabbitOAuth: ['inventori:baca']
+      responses:
+        '200':
+          description: Katalog berhasil dimuat
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Menu'
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/ScopeTidakCukup'
         '429':
           $ref: '#/components/responses/TerlaluBanyakPermintaan'
         '500':
@@ -259,18 +292,18 @@ components:
     JackrabbitOAuth:
       type: oauth2
       description: >
-        Access token untuk Layanan Inventori dari realm jackrabbit di lingkungan 3B.
+        Access token untuk Layanan Inventori dari realm jackrabbit di lingkungan Checkpoint 2.
         Aplikasi memakai Client Credentials, sedangkan pegawai memakai
         Authorization Code dengan PKCE S256 melalui klien kasir-web.
       flows:
         clientCredentials:
-          tokenUrl: http://localhost:8089/realms/jackrabbit/protocol/openid-connect/token
+          tokenUrl: http://localhost:8092/realms/jackrabbit/protocol/openid-connect/token
           scopes:
             'inventori:baca': Melihat menu, memeriksa stok, dan membaca riwayat stok
             'inventori:tulis': Mengurangi stok untuk pesanan
         authorizationCode:
-          authorizationUrl: http://localhost:8089/realms/jackrabbit/protocol/openid-connect/auth
-          tokenUrl: http://localhost:8089/realms/jackrabbit/protocol/openid-connect/token
+          authorizationUrl: http://localhost:8092/realms/jackrabbit/protocol/openid-connect/auth
+          tokenUrl: http://localhost:8092/realms/jackrabbit/protocol/openid-connect/token
           scopes:
             'inventori:baca': Melihat menu, memeriksa stok, dan membaca riwayat stok
             'inventori:tulis': Mengurangi stok untuk pesanan

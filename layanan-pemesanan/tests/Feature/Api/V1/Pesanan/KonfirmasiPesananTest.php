@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api\V1\Pesanan;
 
+use App\Http\Middleware\VerifikasiAkses;
 use App\Messaging\PesananDikonfirmasiPublisher;
 use App\Models\Outbox;
 use App\Models\Pesanan;
@@ -14,6 +15,13 @@ use Tests\TestCase;
 class KonfirmasiPesananTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->withoutMiddleware(VerifikasiAkses::class);
+    }
 
     public function test_pesanan_menunggu_dapat_dikonfirmasi(): void
     {

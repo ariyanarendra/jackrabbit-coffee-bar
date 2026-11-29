@@ -54,6 +54,45 @@ class InventoriClient
         }
     }
 
+    /**
+     * @param  list<array{kode_menu: string, jumlah: int}>  $items
+     * @return list<array{kode_menu: string, nama_menu: string, jumlah: int, harga_satuan: int}>
+     */
+    public function lengkapiItem(array $items): array
+    {
+        $baseUrl = rtrim((string) config('services.inventori.base_url'), '/');
+        $http = Http::baseUrl($baseUrl)->acceptJson()->timeout(5)->withToken($this->ambilAccessToken());
+        $hasil = [];
+
+        foreach ($items as $item) {
+            $response = $http->get('/api/v1/menu/'.rawurlencode($item['kode_menu']));
+
+            if ($response->notFound()) {
+                throw new StokInventoriTidakTersediaException('Menu tidak ditemukan di Inventori.');
+            }
+
+            $menu = $response->throw()->json('data');
+
+            if (
+                ($menu['kode_menu'] ?? null) !== $item['kode_menu']
+                || ! is_string($menu['nama_menu'] ?? null)
+                || ! is_int($menu['harga_satuan'] ?? null)
+                || $menu['harga_satuan'] < 0
+            ) {
+                throw new UnexpectedValueException('Detail menu dari Inventori tidak sesuai kontrak.');
+            }
+
+            $hasil[] = [
+                'kode_menu' => $menu['kode_menu'],
+                'nama_menu' => $menu['nama_menu'],
+                'jumlah' => (int) $item['jumlah'],
+                'harga_satuan' => $menu['harga_satuan'],
+            ];
+        }
+
+        return $hasil;
+    }
+
     private function ambilAccessToken(): string
     {
         $tokenUrl = config('services.inventori.oauth.token_url');

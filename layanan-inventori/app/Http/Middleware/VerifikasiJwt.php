@@ -70,7 +70,7 @@ class VerifikasiJwt
 
         $pengguna = null;
 
-        if ($klien === 'kasir-web') {
+        if (in_array($klien, ['kasir-web', 'jackrabbit-web'], true)) {
             $sub = $klaim->sub ?? null;
             $username = $klaim->preferred_username ?? null;
 

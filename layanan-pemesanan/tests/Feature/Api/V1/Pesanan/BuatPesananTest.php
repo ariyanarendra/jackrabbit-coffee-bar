@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api\V1\Pesanan;
 
+use App\Http\Middleware\VerifikasiAkses;
 use App\Actions\Pesanan\BuatPesananAction;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Mockery\MockInterface;
@@ -11,6 +12,13 @@ use Tests\TestCase;
 class BuatPesananTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->withoutMiddleware(VerifikasiAkses::class);
+    }
 
     public function test_payload_valid_creates_pesanan_and_returns_201(): void
     {

@@ -7,6 +7,8 @@ info:
   contact: {}
 
 servers:
+  - url: http://localhost:8091/api/v1
+    description: Demo Checkpoint 2
   - url: /api/v1
     description: Base path API versi 1
 
@@ -20,6 +22,8 @@ paths:
       tags:
         - Pesanan
       operationId: buatPesanan
+      security:
+        - JackrabbitOAuth: ['pesanan:tulis']
       summary: Membuat pesanan baru
       description: Membuat pesanan dengan status awal menunggu.
       requestBody:
@@ -29,6 +33,14 @@ paths:
             schema:
               $ref: '#/components/schemas/BuatPesananRequest'
       responses:
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/IzinTidakCukup'
+        '503':
+          $ref: '#/components/responses/LayananAutentikasiTidakTersedia'
+        '409':
+          $ref: '#/components/responses/StatusPesananTidakValid'
         '201':
           description: Pesanan berhasil dibuat
           headers:
@@ -53,9 +65,17 @@ paths:
       tags:
         - Pesanan
       operationId: lihatPesanan
+      security:
+        - JackrabbitOAuth: ['pesanan:baca']
       summary: Melihat detail pesanan
       description: Mengambil detail satu pesanan berdasarkan kode pesanan.
       responses:
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/IzinTidakCukup'
+        '503':
+          $ref: '#/components/responses/LayananAutentikasiTidakTersedia'
         '200':
           description: Detail pesanan berhasil ditemukan
           content:
@@ -74,9 +94,17 @@ paths:
       tags:
         - Pesanan
       operationId: konfirmasiPesanan
+      security:
+        - JackrabbitOAuth: ['pesanan:tulis']
       summary: Mengonfirmasi pesanan
       description: Mengurangi stok Inventori, lalu menyimpan status dikonfirmasi dan event PesananDikonfirmasi dalam satu transaksi. Relay mengirim event ke RabbitMQ secara asinkron.
       responses:
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/IzinTidakCukup'
+        '503':
+          $ref: '#/components/responses/LayananAutentikasiTidakTersedia'
         '200':
           description: Pesanan berhasil dikonfirmasi
           content:
@@ -134,6 +162,22 @@ paths:
           $ref: '#/components/responses/InternalServerError'
 
 components:
+  securitySchemes:
+    JackrabbitOAuth:
+      type: oauth2
+      description: Pegawai memakai Authorization Code dengan PKCE S256. Layanan memakai Client Credentials.
+      flows:
+        authorizationCode:
+          authorizationUrl: http://localhost:8092/realms/jackrabbit/protocol/openid-connect/auth
+          tokenUrl: http://localhost:8092/realms/jackrabbit/protocol/openid-connect/token
+          scopes:
+            'pesanan:baca': Membaca data pemesanan
+            'pesanan:tulis': Menyimpan perubahan data pemesanan
+        clientCredentials:
+          tokenUrl: http://localhost:8092/realms/jackrabbit/protocol/openid-connect/token
+          scopes:
+            'pesanan:baca': Membaca data pemesanan
+            'pesanan:tulis': Menyimpan perubahan data pemesanan
   parameters:
     KodePesanan:
       name: kode
@@ -145,6 +189,37 @@ components:
       example: PSN-000001
 
   responses:
+    TidakTerautentikasi:
+      description: Token tidak disertakan, tidak valid, atau kedaluwarsa
+      headers:
+        WWW-Authenticate:
+          description: Tantangan autentikasi Bearer
+          schema:
+            type: string
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+    IzinTidakCukup:
+      description: Token tidak memiliki cakupan akses yang dibutuhkan
+      headers:
+        WWW-Authenticate:
+          description: Tantangan autentikasi Bearer
+          schema:
+            type: string
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+    LayananAutentikasiTidakTersedia:
+      description: Validasi token sementara tidak tersedia
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
     ValidationError:
       description: Request tidak valid
       content:

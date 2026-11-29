@@ -9,6 +9,10 @@ Route::prefix('v1')->middleware('throttle:per-klien')->group(function (): void {
         ->middleware('jwt')
         ->name('inventori.saya');
 
+    Route::get('menu', [InventoriController::class, 'index'])
+        ->middleware('jwt:inventori:baca')
+        ->name('inventori.menu.index');
+
     Route::get('menu/{kode}', [InventoriController::class, 'show'])
         ->middleware('jwt:inventori:baca')
         ->name('inventori.menu.show');

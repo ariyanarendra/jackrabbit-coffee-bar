@@ -11,6 +11,8 @@ info:
     url: https://github.com/ariyanarendra/jackrabbit-coffee-bar
 
 servers:
+  - url: http://localhost:8094/api/v1
+    description: Demo Checkpoint 2
   - url: http://localhost:8082/api/v1
     description: Lingkungan pengembangan lokal
 
@@ -24,12 +26,21 @@ paths:
       tags:
         - Operasional
       operationId: daftarPesananOperasional
+      security:
+        - JackrabbitOAuth: ['operasional:baca']
       summary: Menampilkan daftar pesanan operasional
       description: >
         Mengambil seluruh pesanan yang telah diterima dari event
         PesananDikonfirmasi. Hasil dapat disaring berdasarkan status
         operasional.
       parameters:
+        - name: tanggal
+          in: query
+          description: Tanggal terjadinya transaksi di zona waktu WIB.
+          schema:
+            type: string
+            format: date
+          example: '2026-11-29'
         - name: status_operasional
           in: query
           required: false
@@ -37,6 +48,14 @@ paths:
           schema:
             $ref: '#/components/schemas/StatusOperasional'
       responses:
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/IzinTidakCukup'
+        '503':
+          $ref: '#/components/responses/LayananAutentikasiTidakTersedia'
+        '422':
+          $ref: '#/components/responses/RequestTidakValid'
         '200':
           description: Daftar pesanan operasional berhasil diperoleh
           content:
@@ -51,6 +70,8 @@ paths:
       tags:
         - Operasional
       operationId: lihatPesananOperasional
+      security:
+        - JackrabbitOAuth: ['operasional:baca']
       summary: Menampilkan detail pesanan operasional
       description: >
         Mengambil detail satu pesanan beserta seluruh item berdasarkan
@@ -58,6 +79,12 @@ paths:
       parameters:
         - $ref: '#/components/parameters/KodePesanan'
       responses:
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/IzinTidakCukup'
+        '503':
+          $ref: '#/components/responses/LayananAutentikasiTidakTersedia'
         '200':
           description: Detail pesanan operasional berhasil diperoleh
           content:
@@ -74,6 +101,8 @@ paths:
       tags:
         - Operasional
       operationId: perbaruiStatusPesananOperasional
+      security:
+        - JackrabbitOAuth: ['operasional:tulis']
       summary: Memperbarui status pengerjaan pesanan
       description: >
         Status hanya dapat bergerak maju dengan urutan
@@ -87,6 +116,12 @@ paths:
             schema:
               $ref: '#/components/schemas/PerbaruiStatusRequest'
       responses:
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/IzinTidakCukup'
+        '503':
+          $ref: '#/components/responses/LayananAutentikasiTidakTersedia'
         '200':
           description: Status operasional berhasil diperbarui
           content:
@@ -103,6 +138,22 @@ paths:
           $ref: '#/components/responses/KesalahanInternal'
 
 components:
+  securitySchemes:
+    JackrabbitOAuth:
+      type: oauth2
+      description: Pegawai memakai Authorization Code dengan PKCE S256. Layanan memakai Client Credentials.
+      flows:
+        authorizationCode:
+          authorizationUrl: http://localhost:8092/realms/jackrabbit/protocol/openid-connect/auth
+          tokenUrl: http://localhost:8092/realms/jackrabbit/protocol/openid-connect/token
+          scopes:
+            'operasional:baca': Membaca data operasional
+            'operasional:tulis': Menyimpan perubahan data operasional
+        clientCredentials:
+          tokenUrl: http://localhost:8092/realms/jackrabbit/protocol/openid-connect/token
+          scopes:
+            'operasional:baca': Membaca data operasional
+            'operasional:tulis': Menyimpan perubahan data operasional
   parameters:
     KodePesanan:
       name: kode
@@ -114,6 +165,37 @@ components:
         example: PSN-000001
 
   responses:
+    TidakTerautentikasi:
+      description: Token tidak disertakan, tidak valid, atau kedaluwarsa
+      headers:
+        WWW-Authenticate:
+          description: Tantangan autentikasi Bearer
+          schema:
+            type: string
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+    IzinTidakCukup:
+      description: Token tidak memiliki cakupan akses yang dibutuhkan
+      headers:
+        WWW-Authenticate:
+          description: Tantangan autentikasi Bearer
+          schema:
+            type: string
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+    LayananAutentikasiTidakTersedia:
+      description: Validasi token sementara tidak tersedia
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
     PesananTidakDitemukan:
       description: Pesanan operasional tidak ditemukan
       content:

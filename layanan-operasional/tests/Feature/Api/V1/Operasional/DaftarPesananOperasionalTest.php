@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api\V1\Operasional;
 
+use App\Http\Middleware\VerifikasiAkses;
 use App\Models\PesananOperasional;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Tests\TestCase;
@@ -9,6 +10,13 @@ use Tests\TestCase;
 class DaftarPesananOperasionalTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->withoutMiddleware(VerifikasiAkses::class);
+    }
 
     public function test_daftar_pesanan_operasional_returns_200(): void
     {

@@ -1,5 +1,7 @@
 # Jackrabbit Coffee Bar
 
+Untuk demo login pegawai, POS, dan buku transaksi, ikuti [Panduan Demo Checkpoint 2](docs/checkpoint-02.md).
+
 ## Integrasi Sistem dan Komputasi Awan
 
 ### Checkpoint 1 — Analisis Integrasi, Kontrak API, Tiga Layanan Berjalan, dan RabbitMQ

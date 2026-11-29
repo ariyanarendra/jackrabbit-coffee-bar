@@ -1,0 +1,297 @@
+const byId = (id) => document.getElementById(id);
+const config = document.body.dataset;
+const money = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
+const clock = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' });
+const basket = new Map();
+let token;
+let profile;
+let menu = [];
+let pendingCode;
+let working = false;
+let ledgerVersion = 0;
+
+function html(text) {
+    const element = document.createElement('span');
+    element.textContent = text ?? '';
+    return element.innerHTML.replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+}
+
+function notice(message, type = 'info') {
+    const target = byId('notice');
+    target.textContent = message;
+    target.className = 'notice ' + type;
+    target.hidden = !message;
+}
+
+function signedOut(message) {
+    token = undefined;
+    byId('workspace').hidden = true;
+    byId('login-panel').hidden = false;
+    if (message) {
+        byId('login-notice').textContent = message;
+        byId('login-notice').hidden = false;
+    }
+}
+
+async function api(url, { method = 'GET', data } = {}) {
+    const headers = { Accept: 'application/json', Authorization: 'Bearer ' + token };
+    if (data) headers['Content-Type'] = 'application/json';
+
+    const res = await fetch(url, {
+        method, headers, body: data ? JSON.stringify(data) : undefined,
+        cache: 'no-store', signal: AbortSignal.timeout(10000),
+    });
+    const body = await res.json().catch(() => ({}));
+
+    if (res.status === 401) {
+        signedOut('Sesi kamu berakhir. Masuk kembali untuk melanjutkan.');
+    }
+
+    if (!res.ok) {
+        throw Object.assign(new Error(body.detail || 'Permintaan gagal (HTTP ' + res.status + ').'), { status: res.status });
+    }
+
+    return body.data;
+}
+
+function explain(error) {
+    if (error.status === 401) return;
+    if (error.status) notice(error.message, 'error');
+    else notice('Layanan belum dapat dihubungi. Coba lagi sebentar.', 'error');
+}
+
+function renderMenu() {
+    const term = byId('menu-search').value.trim().toLowerCase();
+    const matches = menu.filter((item) => (item.nama_menu + ' ' + item.kode_menu).toLowerCase().includes(term));
+
+    byId('menu-count').textContent = matches.length + ' item';
+    byId('menu-list').innerHTML = matches.length ? matches.map((item) =>
+        '<article class="menu-item"><span class="menu-code">' + html(item.kode_menu) + '</span>' +
+        '<h3>' + html(item.nama_menu) + '</h3><span class="muted">Stok ' + Number(item.stok) + '</span>' +
+        '<div class="menu-actions"><strong>' + money.format(item.harga_satuan) + '</strong>' +
+        '<button type="button" class="add" data-menu="' + html(item.kode_menu) + '" aria-label="Tambah ' +
+        html(item.nama_menu) + '"' + (item.stok <= 0 || pendingCode || working ? ' disabled' : '') + '>Tambah</button></div></article>'
+    ).join('') : '<p class="empty">Menu tidak ditemukan.</p>';
+}
+
+function renderCart() {
+    let total = 0;
+
+    byId('cart-list').innerHTML = [...basket.values()].map(({ item, qty }) => {
+        total += item.harga_satuan * qty;
+        const label = html(item.nama_menu);
+        return '<div class="cart-item"><div><strong>' + label + '</strong><small>' +
+            money.format(item.harga_satuan * qty) + '</small></div><div class="quantity">' +
+            '<button type="button" data-qty="minus" data-code="' + html(item.kode_menu) +
+            '" aria-label="Kurangi ' + label + '"' + (working || pendingCode ? ' disabled' : '') + '>−</button>' +
+            '<span>' + qty + '</span><button type="button" data-qty="plus" data-code="' + html(item.kode_menu) +
+            '" aria-label="Tambah satu ' + label + '"' + (working || pendingCode ? ' disabled' : '') + '>+</button></div></div>';
+    }).join('') || '<p class="empty">Pesanan masih kosong.</p>';
+
+    byId('cart-total').textContent = money.format(total);
+    byId('customer-name').disabled = Boolean(pendingCode) || working;
+    byId('checkout').disabled = working || (basket.size === 0 && !pendingCode);
+    byId('checkout').textContent = pendingCode ? 'Lanjutkan ' + pendingCode : 'Konfirmasi pesanan';
+    byId('cancel-pending').hidden = !pendingCode;
+    byId('cancel-pending').disabled = working;
+    renderMenu();
+}
+
+function updateBasket(code, difference) {
+    if (working || pendingCode) return;
+    const item = menu.find((candidate) => candidate.kode_menu === code);
+    if (!item) return;
+
+    const qty = (basket.get(code)?.qty || 0) + difference;
+    if (qty <= 0) basket.delete(code);
+    else basket.set(code, { item, qty });
+    renderCart();
+}
+
+function rememberPending(code) {
+    pendingCode = code;
+    const key = 'jackrabbit-cp2-pending-' + profile.username;
+    if (code) sessionStorage.setItem(key, code);
+    else sessionStorage.removeItem(key);
+}
+
+async function loadMenu() {
+    menu = await api(config.inventori + '/api/v1/menu');
+    renderCart();
+}
+
+async function submitSale(event) {
+    event.preventDefault();
+    if (working || (!pendingCode && basket.size === 0)) return;
+
+    const customer = byId('customer-name').value.trim();
+    if (!pendingCode && !customer) return;
+    working = true;
+    renderCart();
+    notice('Pesanan sedang diproses.');
+
+    try {
+        if (!pendingCode) {
+            const items = [...basket.values()].map(({ item, qty }) => ({
+                kode_menu: item.kode_menu, nama_menu: item.nama_menu, jumlah: qty, harga_satuan: item.harga_satuan,
+            }));
+            const data = await api('/api/v1/pesanan', {
+                method: 'POST', data: { kanal: 'pos', nama_pelanggan: customer, items },
+            });
+            rememberPending(data.kode_pesanan);
+        }
+
+        const order = pendingCode;
+        const path = '/api/v1/pesanan/' + encodeURIComponent(order);
+        try {
+            await api(path + '/konfirmasi', { method: 'POST' });
+        } catch (error) {
+            if (error.status !== 409) throw error;
+            const data = await api(path);
+            if (data.status !== 'dikonfirmasi') throw error;
+        }
+
+        rememberPending(null);
+        basket.clear();
+        byId('sale').reset();
+        notice('Pesanan ' + order + ' dikonfirmasi dan dikirim ke buku transaksi.', 'success');
+        try {
+            await loadMenu();
+        } catch (error) {
+            if (error.status === 401) return;
+            notice('Pesanan ' + order + ' sudah dikonfirmasi. Stok terbaru belum bisa dimuat.', 'success');
+        }
+    } catch (error) {
+        explain(error);
+    } finally {
+        working = false;
+        renderCart();
+    }
+}
+
+async function cancelPending() {
+    if (!pendingCode || working) return;
+    working = true;
+    renderCart();
+    try {
+        await api('/api/v1/pesanan/' + encodeURIComponent(pendingCode) + '/batal', { method: 'POST' });
+        rememberPending(null);
+        notice('Pesanan tertunda dibatalkan. Jumlah menu bisa diubah kembali.');
+    } catch (error) {
+        explain(error);
+    } finally {
+        working = false;
+        renderCart();
+    }
+}
+
+function words(value) {
+    return String(value ?? '').replaceAll('_', ' ');
+}
+
+async function loadLedger() {
+    const version = ++ledgerVersion;
+    const date = byId('transaction-date').value;
+    const query = date ? '?' + new URLSearchParams({ tanggal: date }) : '';
+    byId('ledger-rows').innerHTML = '<tr><td colspan="6" class="empty">Memuat transaksi…</td></tr>';
+
+    try {
+        const items = await api(config.operasional + '/api/v1/pesanan' + query);
+        if (version !== ledgerVersion) return;
+        byId('ledger-count').textContent = items.length + ' transaksi';
+        byId('ledger-rows').innerHTML = items.length ? items.map((sale) =>
+            '<tr><td><strong>' + html(sale.kode_pesanan) + '</strong></td><td>' + html(sale.nama_pelanggan) +
+            '</td><td>' + clock.format(new Date(sale.occurred_at)) + '</td><td><span class="status">' +
+            html(words(sale.status_operasional)) + '</span></td><td>' + money.format(sale.total) +
+            '</td><td><button class="quiet" type="button" data-order="' + html(sale.kode_pesanan) + '">Lihat detail</button></td></tr>'
+        ).join('') : '<tr><td colspan="6" class="empty">Belum ada transaksi pada tanggal ini.</td></tr>';
+    } catch (error) {
+        if (version !== ledgerVersion) return;
+        byId('ledger-count').textContent = '';
+        byId('ledger-rows').textContent = '';
+        explain(error);
+    }
+}
+
+async function showOrder(code) {
+    try {
+        const sale = await api(config.operasional + '/api/v1/pesanan/' + encodeURIComponent(code));
+        byId('detail-body').innerHTML = '<p><strong>' + html(sale.kode_pesanan) + '</strong> · ' +
+            html(sale.nama_pelanggan) + '</p><p class="muted">' + clock.format(new Date(sale.occurred_at)) + ' WIB</p>' +
+            '<div class="detail-lines">' + sale.items.map((item) => '<div><span>' + Number(item.jumlah) +
+                ' × ' + html(item.nama_menu) + '</span><strong>' + money.format(item.subtotal) + '</strong></div>').join('') +
+            '</div><div class="total"><span>Total</span><strong>' + money.format(sale.total) + '</strong></div>';
+        byId('detail').showModal();
+    } catch (error) {
+        explain(error);
+    }
+}
+
+function showSection(section) {
+    byId('pos').hidden = section !== 'pos';
+    byId('ledger').hidden = section !== 'ledger';
+    byId('nav-pos').classList.toggle('active', section === 'pos');
+    byId('nav-ledger').classList.toggle('active', section === 'ledger');
+    byId('nav-pos').setAttribute('aria-pressed', String(section === 'pos'));
+    byId('nav-ledger').setAttribute('aria-pressed', String(section === 'ledger'));
+    notice('');
+
+    if (section === 'pos') loadMenu().catch(explain);
+    if (section === 'ledger') loadLedger();
+}
+
+async function start() {
+    if (config.session !== 'yes') return;
+
+    try {
+        const res = await fetch('/cp2/session', { cache: 'no-store' });
+        if (!res.ok) {
+            signedOut('Sesi kamu berakhir. Masuk kembali untuk melanjutkan.');
+            return;
+        }
+        token = (await res.json()).access_token;
+        profile = await api(config.inventori + '/api/v1/saya');
+        pendingCode = sessionStorage.getItem('jackrabbit-cp2-pending-' + profile.username);
+
+        byId('account-name').textContent = profile.nama || profile.username;
+        byId('account-role').textContent = profile.peran.map(words).join(', ') || 'Pegawai';
+        byId('account').hidden = false;
+        byId('workspace').hidden = false;
+        const canSell = profile.scope.includes('pesanan:tulis');
+        const canReadLedger = profile.scope.includes('operasional:baca');
+        byId('nav-pos').hidden = !canSell;
+        byId('nav-ledger').hidden = !canReadLedger;
+        if (canSell) showSection('pos');
+        else if (canReadLedger) showSection('ledger');
+        else notice('Akun ini belum memiliki akses ke kasir atau buku transaksi.', 'error');
+    } catch (error) {
+        if (error.status !== 401) signedOut('Profil belum dapat dimuat. Silakan coba masuk lagi.');
+    }
+}
+
+byId('nav-pos').addEventListener('click', () => showSection('pos'));
+byId('nav-ledger').addEventListener('click', () => showSection('ledger'));
+byId('menu-search').addEventListener('input', renderMenu);
+byId('menu-list').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-menu]');
+    if (button) updateBasket(button.dataset.menu, 1);
+});
+byId('cart-list').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-qty]');
+    if (button) updateBasket(button.dataset.code, button.dataset.qty === 'plus' ? 1 : -1);
+});
+byId('sale').addEventListener('submit', submitSale);
+byId('cancel-pending').addEventListener('click', cancelPending);
+byId('date-filter').addEventListener('submit', (event) => {
+    event.preventDefault();
+    loadLedger();
+});
+byId('clear-date').addEventListener('click', () => {
+    byId('date-filter').reset();
+    loadLedger();
+});
+byId('ledger-rows').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-order]');
+    if (button) showOrder(button.dataset.order);
+});
+start();

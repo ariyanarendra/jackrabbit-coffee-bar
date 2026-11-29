@@ -1,0 +1,136 @@
+name: jackrabbit-cp2
+
+x-app: &app
+  image: sail-8.5/app
+  user: '${CP2_UID}:${CP2_GID}'
+  working_dir: /var/www/html
+  entrypoint: ['sh', '-ec']
+
+x-common-env: &common-env
+  APP_ENV: local
+  APP_DEBUG: 'false'
+  APP_KEY: '${CP2_APP_KEY}'
+  DB_CONNECTION: sqlite
+  DB_DATABASE: /var/www/html/database/checkpoint-02.sqlite
+  CACHE_STORE: database
+  SESSION_DRIVER: database
+  SESSION_ENCRYPT: 'true'
+  SESSION_COOKIE: jackrabbit_cp2_session
+  OIDC_ISSUER: http://localhost:8092/realms/jackrabbit
+  OIDC_INTROSPECTION_URL: http://keycloak:8080/realms/jackrabbit/protocol/openid-connect/token/introspect
+  CP2_WEB_ORIGIN: http://localhost:8091
+  LOG_CHANNEL: stderr
+
+x-order-env: &order-env
+  <<: *common-env
+  APP_URL: http://localhost:8091
+  CP2_KEYCLOAK_PUBLIC_URL: http://localhost:8092/realms/jackrabbit/protocol/openid-connect
+  CP2_KEYCLOAK_INTERNAL_URL: http://keycloak:8080/realms/jackrabbit/protocol/openid-connect
+  CP2_INVENTORI_URL: http://localhost:8093
+  CP2_OPERASIONAL_URL: http://localhost:8094
+  INVENTORI_BASE_URL: http://inventori:8000
+  INVENTORI_OIDC_TOKEN_URL: http://keycloak:8080/realms/jackrabbit/protocol/openid-connect/token
+  INVENTORI_OIDC_CLIENT_SECRET: '${JACKRABBIT_PEMESANAN_SECRET}'
+  OIDC_CLIENT_SECRET: '${JACKRABBIT_PEMESANAN_SECRET}'
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_USER: jackrabbit
+  RABBITMQ_PASSWORD: '${CP2_RABBITMQ_PASSWORD}'
+
+x-ops-env: &ops-env
+  <<: *common-env
+  APP_URL: http://localhost:8094
+  OIDC_CLIENT_SECRET: '${JACKRABBIT_OPERASIONAL_SECRET}'
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_USER: jackrabbit
+  RABBITMQ_PASSWORD: '${CP2_RABBITMQ_PASSWORD}'
+
+x-health: &health
+  test: ['CMD-SHELL', 'curl -fsS http://127.0.0.1:8000/up >/dev/null']
+  interval: 3s
+  timeout: 3s
+  retries: 20
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.7.3
+    command: ['start-dev', '--import-realm']
+    ports: ['127.0.0.1:8092:8080']
+    environment:
+      KC_HOSTNAME: http://localhost:8092
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: 'true'
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: '${KC_BOOTSTRAP_ADMIN_PASSWORD}'
+      JACKRABBIT_KASIR_SECRET: '${JACKRABBIT_KASIR_SECRET}'
+      JACKRABBIT_LAPORAN_SECRET: '${JACKRABBIT_LAPORAN_SECRET}'
+      JACKRABBIT_PEMESANAN_SECRET: '${JACKRABBIT_PEMESANAN_SECRET}'
+      JACKRABBIT_OPERASIONAL_SECRET: '${JACKRABBIT_OPERASIONAL_SECRET}'
+      JACKRABBIT_PENYEDIA_AKUN_SECRET: '${JACKRABBIT_PENYEDIA_AKUN_SECRET}'
+      CP2_KASIR_PASSWORD: '${CP2_KASIR_PASSWORD}'
+      CP2_PEMILIK_PASSWORD: '${CP2_PEMILIK_PASSWORD}'
+    volumes:
+      - ./keycloak/.cp2/jackrabbit-realm.json:/opt/keycloak/data/import/jackrabbit-realm.json:ro
+      - keycloak-data:/opt/keycloak/data
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment:
+      RABBITMQ_DEFAULT_USER: jackrabbit
+      RABBITMQ_DEFAULT_PASS: '${CP2_RABBITMQ_PASSWORD}'
+    volumes: [rabbit-data:/var/lib/rabbitmq]
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'check_running']
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  inventori:
+    <<: *app
+    ports: ['127.0.0.1:8093:8000']
+    volumes: [./layanan-inventori:/var/www/html]
+    environment:
+      <<: *common-env
+      APP_URL: http://localhost:8093
+      OIDC_JWKS_URL: http://keycloak:8080/realms/jackrabbit/protocol/openid-connect/certs
+    command: ['touch "$$DB_DATABASE" && php artisan migrate --force && php artisan db:seed --class=DemoCheckpointSeeder --force && exec php artisan serve --host=0.0.0.0 --port=8000 --no-reload']
+    healthcheck: *health
+
+  operasional:
+    <<: *app
+    ports: ['127.0.0.1:8094:8000']
+    volumes: [./layanan-operasional:/var/www/html]
+    environment: *ops-env
+    command: ['touch "$$DB_DATABASE" && php artisan migrate --force && exec php artisan serve --host=0.0.0.0 --port=8000 --no-reload']
+    healthcheck: *health
+
+  pemesanan:
+    <<: *app
+    ports: ['127.0.0.1:8091:8000']
+    volumes: [./layanan-pemesanan:/var/www/html]
+    environment: *order-env
+    command: ['touch "$$DB_DATABASE" && php artisan migrate --force && exec php artisan serve --host=0.0.0.0 --port=8000 --no-reload']
+    healthcheck: *health
+
+  consumer:
+    <<: *app
+    volumes: [./layanan-operasional:/var/www/html]
+    environment: *ops-env
+    command: ['exec php artisan rabbitmq:consume-pesanan-dikonfirmasi']
+    restart: unless-stopped
+    depends_on:
+      rabbitmq: {condition: service_healthy}
+      operasional: {condition: service_healthy}
+
+  relay:
+    <<: *app
+    volumes: [./layanan-pemesanan:/var/www/html]
+    environment: *order-env
+    command: ['exec php artisan outbox:relay --terus --jeda=2']
+    restart: unless-stopped
+    depends_on:
+      rabbitmq: {condition: service_healthy}
+      pemesanan: {condition: service_healthy}
+      consumer: {condition: service_started}
+
+volumes:
+  keycloak-data:
+  rabbit-data:

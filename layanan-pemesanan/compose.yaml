@@ -60,7 +60,7 @@ services:
             - '${FORWARD_RABBITMQ_MANAGEMENT_PORT:-15672}:15672'
         environment:
             RABBITMQ_DEFAULT_USER: '${RABBITMQ_USER:-jackrabbit}'
-            RABBITMQ_DEFAULT_PASS: '${RABBITMQ_PASSWORD:-secret}'
+            RABBITMQ_DEFAULT_PASS: '${RABBITMQ_PASSWORD:?Isi RABBITMQ_PASSWORD di .env}'
         volumes:
             - 'sail-rabbitmq:/var/lib/rabbitmq'
         networks:

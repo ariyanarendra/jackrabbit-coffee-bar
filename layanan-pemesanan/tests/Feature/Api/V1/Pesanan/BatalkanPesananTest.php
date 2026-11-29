@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api\V1\Pesanan;
 
+use App\Http\Middleware\VerifikasiAkses;
 use App\Models\Pesanan;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Tests\TestCase;
@@ -9,6 +10,13 @@ use Tests\TestCase;
 class BatalkanPesananTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->withoutMiddleware(VerifikasiAkses::class);
+    }
 
     public function test_pesanan_menunggu_dapat_dibatalkan(): void
     {

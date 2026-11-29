@@ -5,13 +5,16 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function (): void {
     Route::get('pesanan', [OperasionalController::class, 'index'])
+        ->middleware('akses:operasional:baca')
         ->name('operasional.pesanan.index');
 
     Route::get('pesanan/{kode}', [OperasionalController::class, 'show'])
+        ->middleware('akses:operasional:baca')
         ->name('operasional.pesanan.show');
 
     Route::patch(
         'pesanan/{kode}/status',
         [OperasionalController::class, 'updateStatus'],
-    )->name('operasional.pesanan.status.update');
+    )->middleware('akses:operasional:tulis')
+        ->name('operasional.pesanan.status.update');
 });

@@ -10,6 +10,7 @@ use App\Http\Requests\Api\V1\Pesanan\BuatPesananRequest;
 use App\Http\Resources\Api\V1\PesananDibatalkanResource;
 use App\Http\Resources\Api\V1\PesananDikonfirmasiResource;
 use App\Http\Resources\Api\V1\PesananResource;
+use App\Integrations\Inventori\InventoriClient;
 use App\Models\Pesanan;
 use Illuminate\Http\JsonResponse;
 
@@ -18,8 +19,15 @@ class PesananController extends Controller
     public function store(
         BuatPesananRequest $request,
         BuatPesananAction $buatPesanan,
+        InventoriClient $inventori,
     ): JsonResponse {
-        $pesanan = $buatPesanan->handle($request->validated());
+        $data = $request->validated();
+
+        if ($request->attributes->get('oidc_client') === 'jackrabbit-web') {
+            $data['items'] = $inventori->lengkapiItem($data['items']);
+        }
+
+        $pesanan = $buatPesanan->handle($data);
 
         $response = (new PesananResource($pesanan))->response();
         $response->setStatusCode(201);

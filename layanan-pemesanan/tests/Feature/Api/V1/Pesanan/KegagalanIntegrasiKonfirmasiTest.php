@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api\V1\Pesanan;
 
+use App\Http\Middleware\VerifikasiAkses;
 use App\Messaging\PesananDikonfirmasiPublisher;
 use App\Models\Outbox;
 use App\Models\Pesanan;
@@ -21,6 +22,8 @@ class KegagalanIntegrasiKonfirmasiTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        $this->withoutMiddleware(VerifikasiAkses::class);
 
         config(['services.inventori.oauth' => [
             'token_url' => self::TOKEN_URL,

@@ -8,6 +8,7 @@ use App\Http\Requests\Api\V1\Operasional\PerbaruiStatusOperasionalRequest;
 use App\Http\Resources\Api\V1\PesananOperasionalResource;
 use App\Http\Resources\Api\V1\RingkasanPesananOperasionalResource;
 use App\Models\PesananOperasional;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
@@ -27,6 +28,15 @@ class OperasionalController extends Controller
                 'status_operasional',
                 $statusOperasional,
             );
+        }
+
+        $tanggal = $request->validate(['tanggal' => ['nullable', 'date_format:Y-m-d']])['tanggal'] ?? null;
+
+        if ($tanggal !== null) {
+            $awal = CarbonImmutable::parse($tanggal, 'Asia/Jakarta')->startOfDay();
+
+            $query->where('occurred_at', '>=', $awal->utc())
+                ->where('occurred_at', '<', $awal->addDay()->utc());
         }
 
         return RingkasanPesananOperasionalResource::collection(

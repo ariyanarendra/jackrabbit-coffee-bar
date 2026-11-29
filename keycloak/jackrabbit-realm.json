@@ -178,6 +178,16 @@
                         "access.token.claim": "true",
                         "id.token.claim": "false"
                     }
+                },
+                {
+                    "name": "audience-klien-introspeksi-operasional",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-audience-mapper",
+                    "config": {
+                        "included.custom.audience": "operasional",
+                        "access.token.claim": "true",
+                        "id.token.claim": "false"
+                    }
                 }
             ]
         },
@@ -295,6 +305,114 @@
                     }
                 }
             ]
+        },
+        {
+            "clientId": "jackrabbit-web",
+            "name": "Jackrabbit POS dan Buku Transaksi",
+            "enabled": true,
+            "protocol": "openid-connect",
+            "publicClient": true,
+            "standardFlowEnabled": true,
+            "serviceAccountsEnabled": false,
+            "directAccessGrantsEnabled": false,
+            "implicitFlowEnabled": false,
+            "fullScopeAllowed": false,
+            "redirectUris": [
+                "http://localhost:8091/cp2/callback"
+            ],
+            "webOrigins": [],
+            "attributes": {
+                "pkce.code.challenge.method": "S256",
+                "post.logout.redirect.uris": "http://localhost:8091/"
+            },
+            "defaultClientScopes": [
+                "inventori:baca",
+                "pesanan:baca",
+                "pesanan:tulis",
+                "operasional:baca"
+            ],
+            "optionalClientScopes": [],
+            "protocolMappers": [
+                {
+                    "name": "audience-layanan-inventori",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-audience-mapper",
+                    "config": {
+                        "included.custom.audience": "layanan-inventori",
+                        "access.token.claim": "true",
+                        "id.token.claim": "false"
+                    }
+                },
+                {
+                    "name": "sub",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-sub-mapper",
+                    "config": {
+                        "access.token.claim": "true",
+                        "introspection.token.claim": "true"
+                    }
+                },
+                {
+                    "name": "username",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-usermodel-attribute-mapper",
+                    "config": {
+                        "user.attribute": "username",
+                        "claim.name": "preferred_username",
+                        "jsonType.label": "String",
+                        "access.token.claim": "true"
+                    }
+                },
+                {
+                    "name": "nama lengkap",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-full-name-mapper",
+                    "config": {
+                        "access.token.claim": "true"
+                    }
+                },
+                {
+                    "name": "peran pegawai",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-usermodel-realm-role-mapper",
+                    "config": {
+                        "claim.name": "realm_access.roles",
+                        "multivalued": "true",
+                        "jsonType.label": "String",
+                        "access.token.claim": "true"
+                    }
+                },
+                {
+                    "name": "audience-layanan-pemesanan",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-audience-mapper",
+                    "config": {
+                        "included.custom.audience": "layanan-pemesanan",
+                        "access.token.claim": "true",
+                        "id.token.claim": "false"
+                    }
+                },
+                {
+                    "name": "audience-layanan-operasional",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-audience-mapper",
+                    "config": {
+                        "included.custom.audience": "layanan-operasional",
+                        "access.token.claim": "true",
+                        "id.token.claim": "false"
+                    }
+                },
+                {
+                    "name": "audience-klien-introspeksi-operasional",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-audience-mapper",
+                    "config": {
+                        "included.custom.audience": "operasional",
+                        "access.token.claim": "true",
+                        "id.token.claim": "false"
+                    }
+                }
+            ]
         }
     ],
     "roles": {
@@ -321,6 +439,25 @@
             "clientScope": "inventori:tulis",
             "roles": [
                 "kasir"
+            ]
+        },
+        {
+            "clientScope": "pesanan:baca",
+            "roles": [
+                "kasir",
+                "pemilik"
+            ]
+        },
+        {
+            "clientScope": "pesanan:tulis",
+            "roles": [
+                "kasir"
+            ]
+        },
+        {
+            "clientScope": "operasional:baca",
+            "roles": [
+                "pemilik"
             ]
         }
     ],
@@ -362,6 +499,22 @@
                     "view-realm"
                 ]
             }
+        },
+        {
+            "username": "service-account-kasir",
+            "enabled": true,
+            "serviceAccountClientId": "kasir",
+            "realmRoles": [
+                "kasir"
+            ]
+        },
+        {
+            "username": "service-account-operasional",
+            "enabled": true,
+            "serviceAccountClientId": "operasional",
+            "realmRoles": [
+                "pemilik"
+            ]
         }
     ]
 }

@@ -16,6 +16,11 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 class InventoriController extends Controller
 {
+    public function index(): AnonymousResourceCollection
+    {
+        return MenuResource::collection(Menu::query()->orderBy('nama_menu')->orderBy('kode_menu')->get());
+    }
+
     public function show(string $kode): MenuResource
     {
         return new MenuResource($this->cariMenu($kode));
