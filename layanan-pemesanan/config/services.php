@@ -40,6 +40,12 @@ return [
             'INVENTORI_BASE_URL',
             'http://host.docker.internal:8081',
         ),
+
+        'oauth' => [
+            'token_url' => env('INVENTORI_OIDC_TOKEN_URL'),
+            'client_id' => env('INVENTORI_OIDC_CLIENT_ID', 'layanan-pemesanan'),
+            'client_secret' => env('INVENTORI_OIDC_CLIENT_SECRET'),
+        ],
     ],
 
     'rabbitmq' => [

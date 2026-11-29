@@ -1,0 +1,34 @@
+name: jackrabbit-p07
+
+services:
+    keycloak:
+        image: quay.io/keycloak/keycloak:26.7.3
+        command: ['start-dev', '--import-realm']
+        ports:
+            - '127.0.0.1:8083:8080'
+        env_file:
+            - ./keycloak/.env
+        environment:
+            KC_HOSTNAME: http://localhost:8083
+            KC_HOSTNAME_BACKCHANNEL_DYNAMIC: 'true'
+        volumes:
+            - ./keycloak/jackrabbit-realm.json:/opt/keycloak/data/import/jackrabbit-realm.json:ro
+            - keycloak-data:/opt/keycloak/data
+        networks:
+            - inventori
+            - pemesanan
+            - operasional
+
+networks:
+    inventori:
+        external: true
+        name: layanan-inventori_sail
+    pemesanan:
+        external: true
+        name: layanan-pemesanan_sail
+    operasional:
+        external: true
+        name: layanan-operasional_sail
+
+volumes:
+    keycloak-data:

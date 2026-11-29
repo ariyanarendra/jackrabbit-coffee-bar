@@ -38,8 +38,22 @@ class KonfirmasiPesananTest extends TestCase
             '/',
         ).'/api/v1/stok/kurangi';
 
+        $tokenUrl = 'http://keycloak-uji.invalid/realms/jackrabbit/protocol/openid-connect/token';
+
+        config(['services.inventori.oauth' => [
+            'token_url' => $tokenUrl,
+            'client_id' => 'layanan-pemesanan',
+            'client_secret' => 'secret-khusus-tes',
+        ]]);
+
         Http::preventStrayRequests();
+
         Http::fake([
+            $tokenUrl => Http::response([
+                'access_token' => 'token-inventori-uji',
+                'token_type' => 'Bearer',
+                'expires_in' => 300,
+            ]),
             $inventoriUrl => Http::response([
                 'data' => [
                     'kode_pesanan' => 'PSN-000001',
@@ -71,7 +85,18 @@ class KonfirmasiPesananTest extends TestCase
 
         Http::assertSent(
             fn (Request $request): bool => $request->method() === 'POST'
+                && $request->url() === $tokenUrl
+                && $request['grant_type'] === 'client_credentials'
+                && $request->hasHeader(
+                    'Authorization',
+                    'Basic '.base64_encode('layanan-pemesanan:secret-khusus-tes'),
+                ),
+        );
+
+        Http::assertSent(
+            fn (Request $request): bool => $request->method() === 'POST'
                 && $request->url() === $inventoriUrl
+                && $request->hasHeader('Authorization', 'Bearer token-inventori-uji')
                 && $request->data() === [
                     'kode_pesanan' => 'PSN-000001',
                     'items' => [

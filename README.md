@@ -1182,6 +1182,78 @@ http://localhost:8082
 
 ---
 
+# 19A. Menjalankan P07 dengan Keycloak
+
+Pada branch P07, Inventori memverifikasi JWT dan scope pada setiap request API. Saat mengonfirmasi pesanan, Pemesanan meminta access token ke Keycloak menggunakan `client_credentials`, lalu mengirim Bearer token ke Inventori untuk mengurangi stok.
+
+## Nyalakan Keycloak
+
+Selesaikan setup ketiga layanan pada Bagian 17–19 terlebih dahulu. Compose Keycloak memakai jaringan Docker yang dibuat saat layanan Pemesanan, Inventori, dan Operasional dijalankan melalui Sail.
+
+Dari folder utama repository, jalankan:
+
+```bash
+test -f keycloak/.env || bash keycloak/init-dev-secrets.sh
+docker compose -f compose.keycloak.yaml up -d
+```
+
+Periksa bahwa realm `jackrabbit` sudah bisa diakses. Targetnya `Keycloak: HTTP 200`.
+
+```bash
+curl -sS --retry 5 --retry-connrefused --retry-delay 2 --max-time 5 \
+  -o /dev/null -w 'Keycloak: HTTP %{http_code}\n' \
+  http://localhost:8083/realms/jackrabbit/.well-known/openid-configuration
+```
+
+Dari browser dan Postman, gunakan `http://localhost:8083`. Dari container Laravel, gunakan `http://keycloak:8080`. Issuer token yang diverifikasi Inventori adalah `http://localhost:8083/realms/jackrabbit`.
+
+## Konfigurasi Layanan Pemesanan
+
+Buka `.env` di folder `layanan-pemesanan` dan pastikan ketiga variabel berikut tersedia:
+
+```dotenv
+INVENTORI_OIDC_TOKEN_URL=http://keycloak:8080/realms/jackrabbit/protocol/openid-connect/token
+INVENTORI_OIDC_CLIENT_ID=layanan-pemesanan
+INVENTORI_OIDC_CLIENT_SECRET=
+```
+
+Isi `INVENTORI_OIDC_CLIENT_SECRET` dengan nilai `JACKRABBIT_PEMESANAN_SECRET` dari `keycloak/.env`. Simpan secret di `.env` lokal. File `.env.example` menyediakan nama variabel dengan nilai secret kosong.
+
+Untuk setup Sail sesuai Bagian 17–19, gunakan alamat Inventori berikut:
+
+```dotenv
+INVENTORI_BASE_URL=http://host.docker.internal:8081
+```
+
+Setelah menyimpan `.env`, masuk ke folder `layanan-pemesanan` dan bersihkan cache konfigurasi:
+
+```bash
+vendor/bin/sail artisan config:clear
+```
+
+Saat menyalakan proyek kembali setelah laptop dimatikan, jalankan ketiga layanan seperti pada Bagian 20, lalu jalankan `docker compose -f compose.keycloak.yaml up -d` dari folder utama repository.
+
+## Uji di Postman
+
+Untuk memanggil Inventori secara langsung, minta token dengan request berikut:
+
+- **Method dan URL** — `POST http://localhost:8083/realms/jackrabbit/protocol/openid-connect/token`
+- **Auth → Basic Auth** — gunakan Client ID sebagai Username dan client secret sebagai Password.
+- **Body → x-www-form-urlencoded** — isi `grant_type` dengan `client_credentials`.
+- Salin nilai `access_token` ke **Auth → Bearer Token** pada request Inventori.
+
+| Endpoint Inventori | Scope wajib | Klien yang digunakan saat uji |
+| --- | --- | --- |
+| `GET /api/v1/menu/{kode}` | `inventori:baca` | `laporan` |
+| `POST /api/v1/stok/cek` | `inventori:baca` | `laporan` |
+| `POST /api/v1/stok/kurangi` | `inventori:tulis` | `layanan-pemesanan` |
+
+Untuk uji konfirmasi antarlayanan, catat stok awal dengan `GET /api/v1/menu/{kode}`. Buat satu pesanan baru melalui Pemesanan, lalu panggil `POST /api/v1/pesanan/{kode}/konfirmasi`. Konfirmasi berhasil dengan `200 OK` dan status `dikonfirmasi`. Pemesanan mengambil token Inventori secara otomatis. Setelah itu, ulangi GET menu dan bandingkan stoknya dengan jumlah item yang dipesan.
+
+Uji P07 pada lingkungan terpisah menggunakan Inventori di port `8084` dan Pemesanan di port `8085`. Pada uji tersebut, konfirmasi `PSN-000002` mengurangi stok dari `8` menjadi `6`.
+
+---
+
 # 20. Menyalakan Proyek Setelah Laptop Dinyalakan
 
 Urutan startup penting agar RabbitMQ tersedia sebelum consumer Operasional mencoba terhubung.

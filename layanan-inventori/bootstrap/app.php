@@ -10,6 +10,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use App\Http\Middleware\VerifikasiJwt;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -19,12 +22,40 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        $middleware->alias([
+            'jwt' => VerifikasiJwt::class,
+        ]);
+
+        $middleware->prependToPriorityList(
+        ThrottleRequests::class,
+        VerifikasiJwt::class,
+    );
     })
+
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        $exceptions->render(function (
+            ThrottleRequestsException $exception,
+            Request $request,
+        ): ?JsonResponse {
+            if (! $request->is('api/*')) {
+                return null;
+            }
+
+            return response()->json([
+                'type' => 'about:blank',
+                'title' => 'Terlalu banyak permintaan',
+                'status' => 429,
+                'detail' => 'Batas permintaan klien terlampaui. Coba lagi setelah waktu pada header Retry-After.',
+                'instance' => $request->getPathInfo(),
+            ], 429, [
+                ...$exception->getHeaders(),
+                'Content-Type' => 'application/problem+json',
+            ]);
+        });
 
         $exceptions->render(function (
             ValidationException $exception,
@@ -48,6 +79,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 'Content-Type' => 'application/problem+json',
             ]);
         });
+
 
         $exceptions->render(function (
             NotFoundHttpException $exception,
