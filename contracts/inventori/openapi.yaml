@@ -2,10 +2,10 @@ openapi: 3.0.3
 
 info:
   title: API Layanan Inventori Jackrabbit Coffee Bar
-  version: 0.1.0
+  version: 0.2.0
   description: >
     Kontrak REST design-first untuk data menu, pemeriksaan stok,
-    dan pengurangan stok.
+    pengurangan stok, identitas pemilik token, dan riwayat stok.
   contact:
     name: Tim Integrasi Jackrabbit Coffee Bar
     url: https://github.com/ariyanarendra/jackrabbit-coffee-bar
@@ -18,7 +18,43 @@ tags:
   - name: Inventori
     description: Data menu dan pengelolaan stok.
 
+  - name: Akun
+    description: Identitas pengguna dan klien yang memanggil API.
+
 paths:
+  /saya:
+    get:
+      tags:
+        - Akun
+      operationId: profilSaya
+      summary: Menampilkan identitas pemilik token
+      description: >
+        Memerlukan access token yang valid untuk Layanan Inventori.
+        Pengguna tanpa peran Inventori dapat mengakses operasi ini.
+      security:
+        - JackrabbitOAuth: []
+      responses:
+        '200':
+          description: Identitas berdasarkan token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfilSayaResponse'
+              example:
+                data:
+                  jenis: pengguna
+                  username: ari
+                  nama: Ari Jackrabbit
+                  peran: [kasir]
+                  scope: [openid, 'inventori:baca', 'inventori:tulis']
+                  klien: kasir-web
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '429':
+          $ref: '#/components/responses/TerlaluBanyakPermintaan'
+        '500':
+          $ref: '#/components/responses/KesalahanInternal'
+
   /menu/{kode}:
     get:
       tags:
@@ -59,6 +95,52 @@ paths:
           $ref: '#/components/responses/TerlaluBanyakPermintaan'
         '404':
           $ref: '#/components/responses/MenuTidakDitemukan'
+        '500':
+          $ref: '#/components/responses/KesalahanInternal'
+
+  /menu/{kode}/riwayat-stok:
+    get:
+      tags:
+        - Inventori
+      operationId: lihatRiwayatStok
+      summary: Menampilkan riwayat perubahan stok menu
+      description: >
+        Mengembalikan maksimal 50 perubahan stok terbaru, dari yang paling baru.
+        Jika menu belum memiliki riwayat, data berisi daftar kosong.
+      security:
+        - JackrabbitOAuth: ['inventori:baca']
+      parameters:
+        - name: kode
+          in: path
+          required: true
+          description: Kode menu
+          schema:
+            type: string
+          example: MNU-001
+      responses:
+        '200':
+          description: Riwayat perubahan stok berhasil dibaca
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RiwayatStokResponse'
+              example:
+                data:
+                  - kode_pesanan: PSN-000001
+                    perubahan: -2
+                    alasan: penjualan
+                    stok_sesudah: 18
+                    oleh: ari
+                    klien: kasir-web
+                    waktu: '2026-11-29T08:00:00Z'
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/ScopeTidakCukup'
+        '404':
+          $ref: '#/components/responses/MenuTidakDitemukan'
+        '429':
+          $ref: '#/components/responses/TerlaluBanyakPermintaan'
         '500':
           $ref: '#/components/responses/KesalahanInternal'
 
@@ -128,7 +210,9 @@ paths:
         Mengurangi stok seluruh item secara atomik. kode_pesanan
         digunakan sebagai kunci idempotensi. Pengulangan request dengan
         kode_pesanan dan payload yang sama tidak boleh mengurangi stok
-        untuk kedua kalinya.
+        untuk kedua kalinya. Pelaku perubahan dan stok sesudahnya dicatat
+        per item dalam transaksi yang sama. Permintaan ulang dengan payload
+        yang sama juga tidak menambah entri riwayat.
       security:
         - JackrabbitOAuth: ['inventori:tulis']
       requestBody:
@@ -174,12 +258,21 @@ components:
   securitySchemes:
     JackrabbitOAuth:
       type: oauth2
-      description: Token aplikasi dari realm Jackrabbit untuk Layanan Inventori
+      description: >
+        Access token untuk Layanan Inventori dari realm jackrabbit di lingkungan 3B.
+        Aplikasi memakai Client Credentials, sedangkan pegawai memakai
+        Authorization Code dengan PKCE S256 melalui klien kasir-web.
       flows:
         clientCredentials:
-          tokenUrl: http://localhost:8083/realms/jackrabbit/protocol/openid-connect/token
+          tokenUrl: http://localhost:8089/realms/jackrabbit/protocol/openid-connect/token
           scopes:
-            'inventori:baca': Melihat menu dan memeriksa stok
+            'inventori:baca': Melihat menu, memeriksa stok, dan membaca riwayat stok
+            'inventori:tulis': Mengurangi stok untuk pesanan
+        authorizationCode:
+          authorizationUrl: http://localhost:8089/realms/jackrabbit/protocol/openid-connect/auth
+          tokenUrl: http://localhost:8089/realms/jackrabbit/protocol/openid-connect/token
+          scopes:
+            'inventori:baca': Melihat menu, memeriksa stok, dan membaca riwayat stok
             'inventori:tulis': Mengurangi stok untuk pesanan
 
   responses:
@@ -424,6 +517,84 @@ components:
       properties:
         data:
           $ref: '#/components/schemas/KurangiStokData'
+
+    ProfilSaya:
+      type: object
+      additionalProperties: false
+      required: [jenis, username, nama, peran, scope, klien]
+      properties:
+        jenis:
+          type: string
+          enum: [pengguna, service-account]
+        username:
+          type: string
+          nullable: true
+          description: Username pegawai. Bernilai null untuk service account.
+        nama:
+          type: string
+          nullable: true
+          description: Nama lengkap pegawai jika tersedia di token.
+        peran:
+          type: array
+          items:
+            type: string
+            enum: [kasir, pemilik]
+        scope:
+          type: array
+          items:
+            type: string
+        klien:
+          type: string
+          description: ID klien penerbitan token menurut klaim azp.
+
+    ProfilSayaResponse:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/ProfilSaya'
+
+    RiwayatStok:
+      type: object
+      additionalProperties: false
+      required: [kode_pesanan, perubahan, alasan, stok_sesudah, oleh, klien, waktu]
+      properties:
+        kode_pesanan:
+          type: string
+          example: PSN-000001
+        perubahan:
+          type: integer
+          maximum: -1
+          example: -2
+        alasan:
+          type: string
+          enum: [penjualan]
+        stok_sesudah:
+          type: integer
+          minimum: 0
+          example: 18
+        oleh:
+          type: string
+          description: Username pegawai, atau klien:<id> untuk service account.
+          example: 'klien:layanan-pemesanan'
+        klien:
+          type: string
+          example: layanan-pemesanan
+        waktu:
+          type: string
+          format: date-time
+
+    RiwayatStokResponse:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/RiwayatStok'
 
     ProblemDetails:
       type: object

@@ -8,18 +8,29 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Inventori\CekStokRequest;
 use App\Http\Requests\Api\V1\Inventori\KurangiStokRequest;
 use App\Http\Resources\Api\V1\MenuResource;
+use App\Http\Resources\Api\V1\RiwayatStokResource;
 use App\Models\Menu;
+use App\Models\RiwayatStok;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 class InventoriController extends Controller
 {
     public function show(string $kode): MenuResource
     {
-        $menu = Menu::query()
-            ->where('kode_menu', $kode)
-            ->firstOrFail();
+        return new MenuResource($this->cariMenu($kode));
+    }
 
-        return new MenuResource($menu);
+    public function riwayatStok(string $kode): AnonymousResourceCollection
+    {
+        $menu = $this->cariMenu($kode);
+        $riwayat = RiwayatStok::query()
+            ->where('menu_id', $menu->id)
+            ->latest('id')
+            ->limit(50)
+            ->get();
+
+        return RiwayatStokResource::collection($riwayat);
     }
 
     public function cekStok(
@@ -43,7 +54,16 @@ class InventoriController extends Controller
             'data' => $action->handle(
                 $validated['kode_pesanan'],
                 $validated['items'],
+                $request->attributes->get('klien'),
+                $request->attributes->get('pengguna'),
             ),
         ]);
+    }
+
+    private function cariMenu(string $kode): Menu
+    {
+        return Menu::query()
+            ->where('kode_menu', $kode)
+            ->firstOrFail();
     }
 }

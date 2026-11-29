@@ -180,6 +180,188 @@
                     }
                 }
             ]
+        },
+        {
+            "clientId": "kasir-web",
+            "name": "Login Pegawai Jackrabbit",
+            "enabled": true,
+            "protocol": "openid-connect",
+            "publicClient": true,
+            "standardFlowEnabled": true,
+            "serviceAccountsEnabled": false,
+            "directAccessGrantsEnabled": false,
+            "implicitFlowEnabled": false,
+            "fullScopeAllowed": false,
+            "redirectUris": [
+                "https://oauth.pstmn.io/v1/callback"
+            ],
+            "webOrigins": [],
+            "attributes": {
+                "pkce.code.challenge.method": "S256"
+            },
+            "defaultClientScopes": [
+                "inventori:baca",
+                "inventori:tulis"
+            ],
+            "optionalClientScopes": [],
+            "protocolMappers": [
+                {
+                    "name": "audience-layanan-inventori",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-audience-mapper",
+                    "config": {
+                        "included.custom.audience": "layanan-inventori",
+                        "access.token.claim": "true",
+                        "id.token.claim": "false"
+                    }
+                },
+                {
+                    "name": "sub",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-sub-mapper",
+                    "config": {
+                        "access.token.claim": "true",
+                        "introspection.token.claim": "true"
+                    }
+                },
+                {
+                    "name": "username",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-usermodel-attribute-mapper",
+                    "config": {
+                        "user.attribute": "username",
+                        "claim.name": "preferred_username",
+                        "jsonType.label": "String",
+                        "access.token.claim": "true"
+                    }
+                },
+                {
+                    "name": "nama lengkap",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-full-name-mapper",
+                    "config": {
+                        "access.token.claim": "true"
+                    }
+                },
+                {
+                    "name": "peran pegawai",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-usermodel-realm-role-mapper",
+                    "config": {
+                        "claim.name": "realm_access.roles",
+                        "multivalued": "true",
+                        "jsonType.label": "String",
+                        "access.token.claim": "true"
+                    }
+                }
+            ]
+        },
+        {
+            "clientId": "penyedia-akun",
+            "name": "Penyedia Akun Pegawai Jackrabbit",
+            "enabled": true,
+            "protocol": "openid-connect",
+            "publicClient": false,
+            "secret": "${JACKRABBIT_PENYEDIA_AKUN_SECRET}",
+            "clientAuthenticatorType": "client-secret",
+            "serviceAccountsEnabled": true,
+            "standardFlowEnabled": false,
+            "directAccessGrantsEnabled": false,
+            "implicitFlowEnabled": false,
+            "fullScopeAllowed": false,
+            "defaultClientScopes": [],
+            "optionalClientScopes": [],
+            "protocolMappers": [
+                {
+                    "name": "peran administrasi akun",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-usermodel-client-role-mapper",
+                    "config": {
+                        "usermodel.clientRoleMapping.clientId": "realm-management",
+                        "claim.name": "resource_access.realm-management.roles",
+                        "multivalued": "true",
+                        "jsonType.label": "String",
+                        "access.token.claim": "true"
+                    }
+                },
+                {
+                    "name": "audience-realm-management",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-audience-mapper",
+                    "config": {
+                        "included.custom.audience": "realm-management",
+                        "access.token.claim": "true",
+                        "id.token.claim": "false"
+                    }
+                }
+            ]
+        }
+    ],
+    "roles": {
+        "realm": [
+            {
+                "name": "kasir",
+                "description": "Melihat dan mengurangi stok Inventori"
+            },
+            {
+                "name": "pemilik",
+                "description": "Melihat stok dan riwayat Inventori"
+            }
+        ]
+    },
+    "scopeMappings": [
+        {
+            "clientScope": "inventori:baca",
+            "roles": [
+                "kasir",
+                "pemilik"
+            ]
+        },
+        {
+            "clientScope": "inventori:tulis",
+            "roles": [
+                "kasir"
+            ]
+        }
+    ],
+    "clientScopeMappings": {
+        "realm-management": [
+            {
+                "client": "penyedia-akun",
+                "roles": [
+                    "manage-users",
+                    "view-realm"
+                ]
+            }
+        ]
+    },
+    "users": [
+        {
+            "username": "service-account-laporan",
+            "enabled": true,
+            "serviceAccountClientId": "laporan",
+            "realmRoles": [
+                "pemilik"
+            ]
+        },
+        {
+            "username": "service-account-layanan-pemesanan",
+            "enabled": true,
+            "serviceAccountClientId": "layanan-pemesanan",
+            "realmRoles": [
+                "kasir"
+            ]
+        },
+        {
+            "username": "service-account-penyedia-akun",
+            "enabled": true,
+            "serviceAccountClientId": "penyedia-akun",
+            "clientRoles": {
+                "realm-management": [
+                    "manage-users",
+                    "view-realm"
+                ]
+            }
         }
     ]
 }
