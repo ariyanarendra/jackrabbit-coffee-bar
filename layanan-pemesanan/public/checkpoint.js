@@ -295,6 +295,94 @@ function words(value) {
     return String(value ?? '').replaceAll('_', ' ');
 }
 
+const queueActions = new Map([
+    ['menunggu_diproses', ['sedang_diproses', 'Mulai proses']],
+    ['sedang_diproses', ['siap_diambil', 'Tandai siap diambil']],
+    ['siap_diambil', ['selesai', 'Selesaikan']],
+]);
+
+function queueActionButton(order) {
+    const action = queueActions.get(order.status_operasional);
+    if (!action) return '';
+
+    const [status, label] = action;
+    return `<button class="primary" type="button"
+        data-queue-update="${html(order.kode_pesanan)}"
+        data-next-status="${status}">${label}</button>`;
+}
+
+async function updateQueueStatus(button) {
+    const reload = byId('reload-queue');
+    if (reload.disabled) return;
+
+    const code = button.dataset.queueUpdate;
+    const status = button.dataset.nextStatus;
+    const buttons = byId('queue-list').querySelectorAll('[data-queue-update]');
+    reload.disabled = true;
+    buttons.forEach((action) => { action.disabled = true; });
+    notice('');
+
+    try {
+        await api(config.operasional + '/api/v1/pesanan/' + encodeURIComponent(code) + '/status', {
+            method: 'PATCH',
+            data: { status_operasional: status },
+        });
+        if (!byId('queue').hidden) {
+            notice('Pesanan ' + code + ' sekarang ' + words(status) + '.');
+        }
+    } catch (error) {
+        if (!byId('queue').hidden) explain(error);
+    } finally {
+        reload.disabled = false;
+        buttons.forEach((action) => { action.disabled = false; });
+    }
+
+    if (token && !byId('queue').hidden) await loadQueue(false);
+}
+
+async function loadQueue(clearNotice = true) {
+    const list = byId('queue-list');
+    const count = byId('queue-count');
+    const reload = byId('reload-queue');
+    if (reload.disabled) return;
+
+    reload.disabled = true;
+    if (clearNotice) notice('');
+    count.textContent = 'Memuat antrean…';
+    list.textContent = '';
+
+    try {
+        const orders = await api(config.operasional + '/api/v1/pesanan');
+        const active = orders
+            .filter((order) => order.status_operasional !== 'selesai')
+            .sort((a, b) => Date.parse(a.received_at) - Date.parse(b.received_at));
+
+        count.textContent = active.length + ' pesanan aktif';
+        list.innerHTML = active.length ? active.map((order) => `
+            <article class="panel-heading">
+                <div>
+                    <strong class="order-code">${html(order.kode_pesanan)}</strong>
+                    <div>${html(order.nama_pelanggan)}</div>
+                    <small class="muted">${clock.format(new Date(order.received_at))} WIB</small>
+                </div>
+                <span class="status">${html(words(order.status_operasional))}</span>
+                <div>
+                <button class="quiet" type="button" data-queue-code="${html(order.kode_pesanan)}">
+                    Lihat detail
+                </button>
+                    ${queueActionButton(order)}
+                </div>
+            </article>
+        `).join('') : '<p class="empty">Antrean kosong.</p>';
+    } catch (error) {
+        count.textContent = '';
+        list.innerHTML = '<p class="empty">Antrean belum dapat dimuat.</p>';
+        if (!byId('queue').hidden) explain(error);
+    } finally {
+        reload.disabled = false;
+    }
+}
+
 async function loadLedger() {
     const version = ++ledgerVersion;
     const date = byId('transaction-date').value;
@@ -337,14 +425,18 @@ async function showOrder(code) {
 function showSection(section) {
     byId('pos').hidden = section !== 'pos';
     byId('ledger').hidden = section !== 'ledger';
+    byId('queue').hidden = section !== 'queue';
     byId('nav-pos').classList.toggle('active', section === 'pos');
     byId('nav-ledger').classList.toggle('active', section === 'ledger');
     byId('nav-pos').setAttribute('aria-pressed', String(section === 'pos'));
     byId('nav-ledger').setAttribute('aria-pressed', String(section === 'ledger'));
+    byId('nav-queue').classList.toggle('active', section === 'queue');
+    byId('nav-queue').setAttribute('aria-pressed', String(section === 'queue'));
     notice('');
 
     if (section === 'pos') loadPos();
     if (section === 'ledger') loadLedger();
+    if (section === 'queue') loadQueue();
 }
 
 async function start() {
@@ -362,15 +454,24 @@ async function start() {
         checkoutDraft = restoredDraft();
 
         byId('account-name').textContent = profile.nama || profile.username;
-        byId('account-role').textContent = profile.peran.map(words).join(', ') || 'Pegawai';
+        const roles = profile.peran.map((role) =>
+            role === 'petugas-operasional' ? 'Petugas operasional' : words(role)
+        );
+        byId('account-role').textContent = roles.join(', ') || 'Pegawai';
         byId('account').hidden = false;
         byId('workspace').hidden = false;
         const canSell = profile.scope.includes('pesanan:tulis');
-        const canReadLedger = profile.scope.includes('operasional:baca');
-        byId('navigation').hidden = !(canSell && canReadLedger);
+        const canReadOperations = profile.scope.includes('operasional:baca');
+        const canManageQueue = canReadOperations && profile.scope.includes('operasional:tulis');
+        const canReadLedger = canReadOperations && !canManageQueue;
+
+        byId('navigation').hidden = [canSell, canManageQueue, canReadLedger].filter(Boolean).length < 2;
         byId('nav-pos').hidden = !canSell;
+        byId('nav-queue').hidden = !canManageQueue;
         byId('nav-ledger').hidden = !canReadLedger;
+
         if (canSell) showSection('pos');
+        else if (canManageQueue) showSection('queue');
         else if (canReadLedger) showSection('ledger');
         else notice('Akun ini belum memiliki akses ke kasir atau buku transaksi.', 'error');
     } catch (error) {
@@ -380,6 +481,18 @@ async function start() {
 
 byId('nav-pos').addEventListener('click', () => showSection('pos'));
 byId('nav-ledger').addEventListener('click', () => showSection('ledger'));
+byId('nav-queue').addEventListener('click', () => showSection('queue'));
+byId('reload-queue').addEventListener('click', () => loadQueue());
+byId('queue-list').addEventListener('click', (event) => {
+    const action = event.target.closest('[data-queue-update]');
+    if (action) {
+        updateQueueStatus(action);
+        return;
+    }
+
+    const button = event.target.closest('[data-queue-code]');
+    if (button) showOrder(button.dataset.queueCode);
+});
 byId('menu-search').addEventListener('input', renderMenu);
 byId('menu-list').addEventListener('click', (event) => {
     const button = event.target.closest('[data-menu]');

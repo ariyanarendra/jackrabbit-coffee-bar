@@ -13,6 +13,7 @@ REALM = f"{BASE}/admin/realms/jackrabbit"
 ACCOUNTS = (
     ("melan", "Melan", "kasir", "CP2_MELAN_PASSWORD"),
     ("mina", "Mina", None, "CP2_MINA_PASSWORD"),
+    ("petugas-demo", "Petugas", "petugas-operasional", "CP2_PETUGAS_PASSWORD"),
 )
 
 

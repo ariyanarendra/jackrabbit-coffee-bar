@@ -38,6 +38,7 @@
             <nav id="navigation" aria-label="Navigasi ruang kerja">
                 <button id="nav-pos" type="button" hidden>Kasir</button>
                 <button id="nav-ledger" type="button" hidden>Buku transaksi</button>
+                <button id="nav-queue" type="button" hidden>Antrean Operasional</button>
             </nav>
             <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
 
@@ -68,6 +69,19 @@
                 </div>
             </section>
 
+
+            <section id="queue" hidden>
+                <div class="heading">
+                    <h1>Antrean Operasional</h1>
+                </div>
+
+                <div class="ledger-toolbar">
+                    <p class="count" id="queue-count" aria-live="polite"></p>
+                    <button class="quiet" id="reload-queue" type="button">Muat ulang</button>
+                </div>
+
+                <div class="panel" id="queue-list" aria-live="polite"></div>
+            </section>
             <section id="ledger" hidden>
                 <div class="heading"><h1 id="ledger-heading">Buku transaksi</h1></div>
                 <div class="ledger-toolbar">

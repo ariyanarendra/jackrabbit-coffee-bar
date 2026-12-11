@@ -16,7 +16,7 @@ use ValueError;
 
 class VerifikasiJwt
 {
-    private const PERAN_PEGAWAI = ['kasir', 'pemilik'];
+    private const PERAN_PEGAWAI = ['kasir', 'pemilik', 'petugas-operasional'];
 
     public function handle(Request $request, Closure $next, ?string $scopeWajib = null): Response
     {

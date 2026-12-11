@@ -622,7 +622,7 @@ components:
           type: array
           items:
             type: string
-            enum: [kasir, pemilik]
+            enum: [kasir, pemilik, petugas-operasional]
         scope:
           type: array
           items:

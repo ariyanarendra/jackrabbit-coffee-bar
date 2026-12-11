@@ -329,7 +329,8 @@
                 "inventori:baca",
                 "pesanan:baca",
                 "pesanan:tulis",
-                "operasional:baca"
+                "operasional:baca",
+                "operasional:tulis"
             ],
             "optionalClientScopes": [],
             "protocolMappers": [
@@ -424,6 +425,10 @@
             {
                 "name": "pemilik",
                 "description": "Melihat stok dan riwayat Inventori"
+            },
+            {
+                "name": "petugas-operasional",
+                "description": "Petugas yang memproses pesanan dari antrean"
             }
         ]
     },
@@ -457,7 +462,14 @@
         {
             "clientScope": "operasional:baca",
             "roles": [
-                "pemilik"
+                "pemilik",
+                "petugas-operasional"
+            ]
+        },
+        {
+            "clientScope": "operasional:tulis",
+            "roles": [
+                "petugas-operasional"
             ]
         }
     ],
@@ -513,7 +525,8 @@
             "enabled": true,
             "serviceAccountClientId": "operasional",
             "realmRoles": [
-                "pemilik"
+                "pemilik",
+                "petugas-operasional"
             ]
         }
     ]
