@@ -74,6 +74,11 @@ for service in layanan-inventori layanan-pemesanan layanan-operasional; do
 done
 
 "${compose[@]}" up -d --wait --wait-timeout 150
+
+for service in inventori pemesanan operasional; do
+    "${compose[@]}" exec -T "$service" php artisan migrate --force
+done
+
 curl -fsS --retry 28 --retry-all-errors --retry-delay 2 --max-time 5 --retry-max-time 75 \
     -o /dev/null http://localhost:8092/realms/jackrabbit/.well-known/openid-configuration
 python3 keycloak/seed-cp2-extra-users.py
