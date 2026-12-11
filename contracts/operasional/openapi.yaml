@@ -264,8 +264,12 @@ components:
           $ref: '#/components/schemas/PesananOperasional'
 
     RingkasanPesananOperasional:
+      allOf:
+        - $ref: '#/components/schemas/DataPesananOperasional'
+      unevaluatedProperties: false
+
+    DataPesananOperasional:
       type: object
-      additionalProperties: false
       required:
         - kode_pesanan
         - kanal
@@ -306,18 +310,41 @@ components:
           example: '2026-10-31T03:18:13+00:00'
 
     PesananOperasional:
+      unevaluatedProperties: false
       allOf:
-        - $ref: '#/components/schemas/RingkasanPesananOperasional'
+        - $ref: '#/components/schemas/DataPesananOperasional'
         - type: object
-          additionalProperties: false
           required:
             - items
+            - riwayat_status
           properties:
             items:
               type: array
               minItems: 1
               items:
                 $ref: '#/components/schemas/PesananItem'
+            riwayat_status:
+              type: array
+              description: Perubahan status yang tercatat, dari yang pertama hingga terakhir.
+              items:
+                $ref: '#/components/schemas/PerubahanStatusOperasional'
+
+    PerubahanStatusOperasional:
+      type: object
+      additionalProperties: false
+      required: [status_sebelum, status_sesudah, pelaku, waktu]
+      properties:
+        status_sebelum:
+          $ref: '#/components/schemas/StatusOperasional'
+        status_sesudah:
+          $ref: '#/components/schemas/StatusOperasional'
+        pelaku:
+          type: string
+          example: petugas-demo
+        waktu:
+          type: string
+          format: date-time
+          example: '2026-12-11T08:54:00+00:00'
 
     PesananItem:
       type: object

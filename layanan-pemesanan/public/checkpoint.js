@@ -2,6 +2,9 @@ const byId = (id) => document.getElementById(id);
 const config = document.body.dataset;
 const money = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
 const clock = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' });
+const historyClock = new Intl.DateTimeFormat('id-ID', {
+    dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Asia/Jakarta',
+});
 const basket = new Map();
 let token;
 let profile;
@@ -407,6 +410,30 @@ async function loadLedger() {
     }
 }
 
+function renderOrderHistory(sale) {
+    const changes = sale.riwayat_status ?? [];
+    const hasGap = (changes[0]?.status_sebelum ?? sale.status_operasional) !== 'menunggu_diproses';
+    const entries = [
+        { label: 'Pesanan masuk antrean', pelaku: 'Sistem', waktu: sale.received_at },
+        ...changes.map((change) => ({
+            label: words(change.status_sebelum) + ' → ' + words(change.status_sesudah),
+            pelaku: change.pelaku,
+            waktu: change.waktu,
+        })),
+    ];
+
+    const rows = entries.map((entry) =>
+        '<li><strong>' + html(entry.label) + '</strong><p class="muted">' +
+        html(entry.pelaku) + ' · <time datetime="' + html(entry.waktu) + '">' +
+        historyClock.format(new Date(entry.waktu)) + ' WIB</time></p></li>'
+    ).join('');
+
+    const note = hasGap ? '<p class="muted">Sebagian perubahan status sebelumnya belum tercatat.</p>' : '';
+
+    return '<section class="status-history" aria-labelledby="status-history-heading">' +
+        '<h3 id="status-history-heading">Riwayat status</h3>' + note + '<ol>' + rows + '</ol></section>';
+}
+
 async function showOrder(code) {
     try {
         const sale = await api(config.operasional + '/api/v1/pesanan/' + encodeURIComponent(code));
@@ -415,7 +442,8 @@ async function showOrder(code) {
             ' WIB · ' + html(words(sale.status_operasional)) + '</p>' +
             '<div class="detail-lines">' + sale.items.map((item) => '<div><span>' + Number(item.jumlah) +
                 ' × ' + html(item.nama_menu) + '</span><strong>' + money.format(item.subtotal) + '</strong></div>').join('') +
-            '</div><div class="total"><span>Total</span><strong>' + money.format(sale.total) + '</strong></div>';
+            '</div><div class="total"><span>Total</span><strong>' + money.format(sale.total) + '</strong></div>' +
+            renderOrderHistory(sale);
         byId('detail').showModal();
     } catch (error) {
         explain(error);

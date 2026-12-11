@@ -2,9 +2,9 @@
 
 namespace Tests\Feature\Api\V1\Operasional;
 
-use App\Http\Middleware\VerifikasiAkses;
 use App\Models\PesananOperasional;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class PerbaruiStatusOperasionalTest extends TestCase
@@ -15,17 +15,33 @@ class PerbaruiStatusOperasionalTest extends TestCase
     {
         parent::setUp();
 
-        $this->withoutMiddleware(VerifikasiAkses::class);
+        config(['oidc.client_secret' => 'khusus-tes-otomatis']);
+
+        Http::fake([
+            config('oidc.introspection_url') => Http::response([
+                'active' => true,
+                'iss' => config('oidc.issuer'),
+                'aud' => config('oidc.audience'),
+                'typ' => 'Bearer',
+                'exp' => time() + 60,
+                'azp' => 'jackrabbit-web',
+                'preferred_username' => 'petugas-demo',
+                'scope' => 'operasional:tulis',
+            ]),
+        ]);
+
+        $this->withToken('token-uji');
     }
 
     public function test_status_dapat_diperbarui_ke_tahap_berikutnya(): void
     {
-        $this->buatPesanan();
+        $pesanan = $this->buatPesanan();
 
         $response = $this->patchJson(
             '/api/v1/pesanan/PSN-000001/status',
             [
                 'status_operasional' => 'sedang_diproses',
+                'pelaku' => 'nama-palsu',
             ],
         );
 
@@ -33,6 +49,10 @@ class PerbaruiStatusOperasionalTest extends TestCase
             ->assertOk()
             ->assertHeaderContains('Content-Type', 'application/json')
             ->assertJsonPath('data.kode_pesanan', 'PSN-000001')
+            ->assertJsonCount(1, 'data.riwayat_status')
+            ->assertJsonPath('data.riwayat_status.0.status_sebelum', 'menunggu_diproses')
+            ->assertJsonPath('data.riwayat_status.0.status_sesudah', 'sedang_diproses')
+            ->assertJsonPath('data.riwayat_status.0.pelaku', 'petugas-demo')
             ->assertJsonPath(
                 'data.status_operasional',
                 'sedang_diproses',
@@ -42,6 +62,19 @@ class PerbaruiStatusOperasionalTest extends TestCase
             'kode_pesanan' => 'PSN-000001',
             'status_operasional' => 'sedang_diproses',
         ]);
+
+        $this->assertDatabaseHas('riwayat_status_operasional', [
+            'pesanan_operasional_id' => $pesanan->id,
+            'status_sebelum' => 'menunggu_diproses',
+            'status_sesudah' => 'sedang_diproses',
+            'pelaku' => 'petugas-demo',
+        ]);
+
+        $this->patchJson('/api/v1/pesanan/PSN-000001/status', [
+            'status_operasional' => 'sedang_diproses',
+        ])->assertOk();
+
+        $this->assertDatabaseCount('riwayat_status_operasional', 1);
     }
 
     public function test_status_tidak_dapat_melompati_tahap(): void
@@ -78,6 +111,8 @@ class PerbaruiStatusOperasionalTest extends TestCase
             'kode_pesanan' => 'PSN-000001',
             'status_operasional' => 'menunggu_diproses',
         ]);
+
+        $this->assertDatabaseCount('riwayat_status_operasional', 0);
     }
 
     public function test_payload_kosong_returns_problem_details_422(): void

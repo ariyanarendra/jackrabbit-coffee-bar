@@ -11,10 +11,12 @@ class PerbaruiStatusOperasionalAction
     public function handle(
         string $kode,
         string $statusTujuan,
+        string $pelaku,
     ): PesananOperasional {
         return DB::transaction(function () use (
             $kode,
             $statusTujuan,
+            $pelaku,
         ): PesananOperasional {
             $pesanan = PesananOperasional::query()
                 ->where('kode_pesanan', $kode)
@@ -56,8 +58,17 @@ class PerbaruiStatusOperasionalAction
                 );
             }
 
+            $statusSebelum = $pesanan->status_operasional;
             $pesanan->update([
                 'status_operasional' => $statusTujuan,
+            ]);
+
+            DB::table('riwayat_status_operasional')->insert([
+                'pesanan_operasional_id' => $pesanan->id,
+                'status_sebelum' => $statusSebelum,
+                'status_sesudah' => $statusTujuan,
+                'pelaku' => $pelaku,
+                'waktu' => now(),
             ]);
 
             return $pesanan->refresh();

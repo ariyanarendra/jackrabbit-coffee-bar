@@ -61,6 +61,7 @@ class OperasionalController extends Controller
         $pesanan = $action->handle(
             kode: $kode,
             statusTujuan: $request->validated('status_operasional'),
+            pelaku: $request->attributes->get('oidc_pelaku'),
         );
 
         return new PesananOperasionalResource($pesanan);

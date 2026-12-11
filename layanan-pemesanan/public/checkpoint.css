@@ -172,6 +172,11 @@ dialog::backdrop { background: #18231cb3; }
 .detail-lines { padding: 12px 0; }
 .detail-lines > div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: 14px; }
 .detail-lines strong { white-space: nowrap; }
+.status-history { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.status-history ol { margin: 8px 0 0; padding-left: 21px; }
+.status-history li { padding: 6px 0; font-size: 14px; overflow-wrap: anywhere; }
+.status-history > .muted { margin-top: 8px; }
+.status-history li .muted { margin-top: 3px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 @media (max-width: 740px) {

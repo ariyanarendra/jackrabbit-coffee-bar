@@ -62,6 +62,26 @@ class VerifikasiAkses
 
         $request->attributes->set('oidc_client', $klaim['azp'] ?? null);
 
+        if ($scopeWajib === 'operasional:tulis') {
+            $username = $klaim['preferred_username'] ?? $klaim['username'] ?? null;
+            $klien = $klaim['azp'] ?? $klaim['client_id'] ?? null;
+            $sub = $klaim['sub'] ?? null;
+
+            $pelaku = match (true) {
+                is_string($username) && $username !== '' && ! str_starts_with($username, 'service-account-') => $username,
+                is_string($klien) && $klien !== '' && is_string($username) && str_starts_with($username, 'service-account-') => 'klien:'.$klien,
+                is_string($sub) && $sub !== '' => 'sub:'.$sub,
+                is_string($klien) && $klien !== '' => 'klien:'.$klien,
+                default => null,
+            };
+
+            if ($pelaku === null) {
+                return $this->tolak($request, 401, 'Token tidak valid', 'Identitas pelaku tidak tersedia.', 'Bearer error="invalid_token"');
+            }
+
+            $request->attributes->set('oidc_pelaku', $pelaku);
+        }
+
         return $next($request);
     }
 

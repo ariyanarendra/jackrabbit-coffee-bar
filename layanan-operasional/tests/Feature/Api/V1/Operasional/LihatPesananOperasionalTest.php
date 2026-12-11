@@ -68,6 +68,7 @@ class LihatPesananOperasionalTest extends TestCase
                     'total' => 50000,
                     'occurred_at' => '2026-10-31T03:18:12+00:00',
                     'received_at' => '2026-10-31T03:18:13+00:00',
+                    'riwayat_status' => [],
                     'items' => [
                         [
                             'kode_menu' => 'MNU-001',
