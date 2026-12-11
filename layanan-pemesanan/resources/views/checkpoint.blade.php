@@ -26,7 +26,7 @@
     <main>
         <section id="login-panel" class="login" @if(session()->has('cp2_token')) hidden @endif>
             <h1>Masuk ke ruang kerja</h1>
-            <p>Gunakan akun pegawai Jackrabbit.</p>
+            <p>Gunakan akun kasir, petugas operasional, atau pemilik.</p>
             @if(session('login_error'))
                 <div class="notice error" role="alert">{{ session('login_error') }}</div>
             @endif
@@ -43,7 +43,7 @@
             <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
 
             <section id="pos" hidden>
-                <div class="heading"><h1>Kasir</h1></div>
+                <div class="heading"><h1 id="pos-title" tabindex="-1">Kasir</h1></div>
                 <div class="pos-grid">
                     <section class="panel menu-panel" aria-labelledby="menu-title">
                         <div class="panel-heading">
@@ -55,30 +55,65 @@
                         </div>
                         <div id="menu-list"></div>
                     </section>
-                    <form id="sale" class="panel cart" autocomplete="off">
-                        <h2>Pesanan saat ini</h2>
-                        <div>
-                            <label for="customer-name">Nama pelanggan</label>
-                            <input id="customer-name" type="text" maxlength="120" required>
-                        </div>
-                        <div id="cart-list"></div>
-                        <div class="total"><span>Total</span><strong id="cart-total">Rp0</strong></div>
-                        <button class="primary" id="checkout" type="submit" disabled>Konfirmasi pesanan</button>
-                        <button class="quiet" id="cancel-pending" type="button" hidden>Batalkan pesanan tertunda</button>
-                    </form>
+                    <div class="pos-sidebar">
+                        <form id="sale" class="panel cart" autocomplete="off" tabindex="-1">
+                            <h2>Pesanan saat ini</h2>
+                            <div>
+                                <label for="customer-name">Nama pelanggan</label>
+                                <input id="customer-name" type="text" maxlength="120" required>
+                            </div>
+                            <div id="cart-list"></div>
+                            <div class="total"><span>Total</span><strong id="cart-total">Rp0</strong></div>
+                            <button class="primary" id="checkout" type="submit" disabled>Konfirmasi pesanan</button>
+                            <button class="quiet" id="cancel-pending" type="button" hidden>Batalkan pesanan tertunda</button>
+                        </form>
+                        <section id="sale-receipt" class="sale-receipt" aria-labelledby="receipt-title" tabindex="-1" hidden>
+                            <div class="receipt-header">
+                                <span class="receipt-mark" aria-hidden="true"></span>
+                                <div>
+                                    <h2 id="receipt-title">Pesanan dikonfirmasi</h2>
+                                    <p id="receipt-code" class="order-code"></p>
+                                </div>
+                            </div>
+                            <div class="receipt-body">
+                                <dl id="receipt-summary" class="receipt-summary">
+                                    <div><dt>Pelanggan</dt><dd id="receipt-customer"></dd></div>
+                                    <div><dt>Total</dt><dd id="receipt-total"></dd></div>
+                                </dl>
+                                <p class="muted">Pesanan akan muncul di Antrean Operasional setelah sinkronisasi.</p>
+                                <button id="dismiss-receipt" class="primary receipt-action" type="button">Pesanan baru</button>
+                            </div>
+                        </section>
+                    </div>
                 </div>
+                <a id="cart-shortcut" class="cart-shortcut" href="#sale" hidden>
+                    <span id="cart-shortcut-label"></span>
+                    <strong id="cart-shortcut-total"></strong>
+                </a>
             </section>
-
 
             <section id="queue" hidden>
                 <div class="heading">
                     <h1>Antrean Operasional</h1>
                 </div>
 
-                <div class="ledger-toolbar">
-                    <p class="count" id="queue-count" aria-live="polite"></p>
+                <div id="queue-filters" class="queue-filters">
+                    <label>
+                        Cari pesanan
+                        <input id="queue-search" type="search" placeholder="Kode atau nama pelanggan">
+                    </label>
+                    <label>
+                        Status
+                        <select id="queue-status">
+                            <option value="">Semua status aktif</option>
+                            <option value="menunggu_diproses">Menunggu diproses</option>
+                            <option value="sedang_diproses">Sedang diproses</option>
+                            <option value="siap_diambil">Siap diambil</option>
+                        </select>
+                    </label>
                     <button class="quiet" id="reload-queue" type="button">Muat ulang</button>
                 </div>
+                <p class="count queue-count" id="queue-count" role="status"></p>
 
                 <div class="panel" id="queue-list" aria-live="polite"></div>
             </section>
@@ -95,9 +130,9 @@
                 </div>
                 <section class="panel" aria-labelledby="ledger-heading">
                     <div class="table-wrap">
-                        <table>
+                        <table class="ledger-table">
                             <caption class="visually-hidden">Pesanan yang diterima Layanan Operasional</caption>
-                            <thead><tr><th>Pesanan</th><th>Pelanggan</th><th>Waktu WIB</th><th>Status</th><th class="amount">Total</th><th class="detail-action">Detail</th></tr></thead>
+                            <thead><tr><th>Pesanan</th><th class="ledger-wide">Pelanggan</th><th class="ledger-wide">Waktu WIB</th><th class="ledger-wide">Status</th><th class="amount">Total</th><th class="detail-action">Detail</th></tr></thead>
                             <tbody id="ledger-rows"></tbody>
                         </table>
                     </div>

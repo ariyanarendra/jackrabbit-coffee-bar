@@ -109,9 +109,17 @@ function renderCart() {
         ? '<p class="empty">Rincian pesanan sedang dimuat atau belum tersedia.</p>'
         : '<p class="empty">Pesanan masih kosong.</p>');
 
-    byId('cart-total').textContent = pendingCode && !pendingOrder && entries.length === 0
+    const totalText = pendingCode && !pendingOrder && entries.length === 0
         ? '—'
         : money.format(pendingOrder?.total ?? total);
+    byId('cart-total').textContent = totalText;
+
+    const quantity = entries.reduce((sum, entry) => sum + Number(entry.qty), 0);
+    byId('cart-shortcut').hidden = quantity === 0 && !pendingCode && !checkoutDraft;
+    byId('cart-shortcut-label').textContent = quantity
+        ? 'Lihat keranjang · ' + quantity + ' item'
+        : 'Lihat pesanan tertunda';
+    byId('cart-shortcut-total').textContent = totalText;
     const customerField = byId('customer-name');
     const savedName = pendingOrder?.nama_pelanggan ?? checkoutDraft?.nama_pelanggan;
     if (savedName) customerField.value = savedName;
@@ -133,6 +141,7 @@ function updateBasket(code, difference) {
     const qty = (basket.get(code)?.qty || 0) + difference;
     if (qty <= 0) basket.delete(code);
     else basket.set(code, { item, qty });
+    byId('sale-receipt').hidden = true;
     renderCart();
 }
 
@@ -205,6 +214,18 @@ async function loadMenu() {
     renderCart();
 }
 
+function showSaleReceipt(code, order) {
+    const receipt = byId('sale-receipt');
+    byId('receipt-code').textContent = code;
+    byId('receipt-summary').hidden = order?.total == null;
+    byId('receipt-customer').textContent = order?.nama_pelanggan ?? '';
+    byId('receipt-total').textContent = order?.total == null ? '' : money.format(order.total);
+
+    receipt.hidden = false;
+    receipt.focus({ preventScroll: true });
+    receipt.scrollIntoView({ block: 'nearest' });
+}
+
 async function submitSale(event) {
     event.preventDefault();
     if (working || (!pendingCode && !checkoutDraft && basket.size === 0)) return;
@@ -243,6 +264,7 @@ async function submitSale(event) {
         }
 
         const order = pendingCode;
+        let receiptOrder = pendingOrder;
         const path = '/api/v1/pesanan/' + encodeURIComponent(order);
         try {
             await api(path + '/konfirmasi', { method: 'POST' });
@@ -250,17 +272,20 @@ async function submitSale(event) {
             if (error.status !== 409) throw error;
             const data = await api(path);
             if (data.status !== 'dikonfirmasi') throw error;
+            receiptOrder = data;
         }
 
         rememberPending(null);
         basket.clear();
         byId('sale').reset();
-        notice('Pesanan ' + order + ' dikonfirmasi. Buku transaksi akan menampilkannya setelah sinkronisasi.', 'success');
+        renderCart();
+        notice('');
+        showSaleReceipt(order, receiptOrder);
         try {
             await loadMenu();
         } catch (error) {
             if (error.status === 401) return;
-            notice('Pesanan ' + order + ' sudah dikonfirmasi. Stok terbaru belum bisa dimuat.', 'success');
+            notice('Stok terbaru belum bisa dimuat. Muat ulang halaman untuk mencobanya lagi.', 'error');
         }
     } catch (error) {
         if (!pendingCode && checkoutDraft && error.status === 422) rememberDraft(null);
@@ -343,6 +368,40 @@ async function updateQueueStatus(button) {
     if (token && !byId('queue').hidden) await loadQueue(false);
 }
 
+let queueOrders = null;
+
+function renderQueue() {
+    if (queueOrders === null) return;
+
+    const term = byId('queue-search').value.trim().toLowerCase();
+    const status = byId('queue-status').value;
+    const matches = queueOrders.filter((order) => {
+        const searchable = (order.kode_pesanan + ' ' + order.nama_pelanggan).toLowerCase();
+        return searchable.includes(term) && (!status || order.status_operasional === status);
+    });
+
+    byId('queue-count').textContent = term || status
+        ? matches.length + ' dari ' + queueOrders.length + ' pesanan aktif'
+        : queueOrders.length + ' pesanan aktif';
+
+    byId('queue-list').innerHTML = matches.length ? matches.map((order) => `
+        <article class="queue-row">
+            <div class="queue-order">
+                <strong>${html(order.nama_pelanggan)}</strong>
+                <p class="muted"><span class="order-code">${html(order.kode_pesanan)}</span><span class="queue-separator" aria-hidden="true"> · </span>
+                    <time datetime="${html(order.received_at)}">${clock.format(new Date(order.received_at))} WIB</time>
+                </p>
+            </div>
+            ${statusBadge(order.status_operasional)}
+            <div class="queue-actions">
+                <button class="quiet" type="button" data-queue-code="${html(order.kode_pesanan)}">Lihat detail</button>
+                ${queueActionButton(order)}
+            </div>
+        </article>
+    `).join('') : '<p class="empty">' +
+        (queueOrders.length ? 'Tidak ada pesanan yang cocok.' : 'Antrean kosong.') + '</p>';
+}
+
 async function loadQueue(clearNotice = true) {
     const list = byId('queue-list');
     const count = byId('queue-count');
@@ -350,40 +409,56 @@ async function loadQueue(clearNotice = true) {
     if (reload.disabled) return;
 
     reload.disabled = true;
+    queueOrders = null;
     if (clearNotice) notice('');
     count.textContent = 'Memuat antrean…';
     list.textContent = '';
 
     try {
         const orders = await api(config.operasional + '/api/v1/pesanan');
-        const active = orders
+        queueOrders = orders
             .filter((order) => order.status_operasional !== 'selesai')
             .sort((a, b) => Date.parse(a.received_at) - Date.parse(b.received_at));
-
-        count.textContent = active.length + ' pesanan aktif';
-        list.innerHTML = active.length ? active.map((order) => `
-            <article class="panel-heading">
-                <div>
-                    <strong class="order-code">${html(order.kode_pesanan)}</strong>
-                    <div>${html(order.nama_pelanggan)}</div>
-                    <small class="muted">${clock.format(new Date(order.received_at))} WIB</small>
-                </div>
-                <span class="status">${html(words(order.status_operasional))}</span>
-                <div>
-                <button class="quiet" type="button" data-queue-code="${html(order.kode_pesanan)}">
-                    Lihat detail
-                </button>
-                    ${queueActionButton(order)}
-                </div>
-            </article>
-        `).join('') : '<p class="empty">Antrean kosong.</p>';
+        renderQueue();
     } catch (error) {
+        queueOrders = null;
         count.textContent = '';
         list.innerHTML = '<p class="empty">Antrean belum dapat dimuat.</p>';
         if (!byId('queue').hidden) explain(error);
     } finally {
         reload.disabled = false;
     }
+}
+
+function statusBadge(status) {
+    return '<span class="status-badge" data-state="' + html(status) + '">' +
+        html(words(status)) + '</span>';
+}
+
+function renderLedgerRow(sale) {
+    const code = html(sale.kode_pesanan);
+    const customer = html(sale.nama_pelanggan);
+    const time = '<time datetime="' + html(sale.occurred_at) + '">' +
+        clock.format(new Date(sale.occurred_at)) + '</time>';
+    const status = statusBadge(sale.status_operasional);
+
+    return `<tr>
+        <td>
+            <strong class="order-code">${code}</strong>
+            <div class="ledger-compact">
+                <span>${customer}</span>
+                <span class="muted">${time} WIB</span>
+                ${status}
+            </div>
+        </td>
+        <td class="ledger-wide">${customer}</td>
+        <td class="ledger-wide">${time}</td>
+        <td class="ledger-wide">${status}</td>
+        <td class="amount">${money.format(sale.total)}</td>
+        <td class="detail-action">
+            <button class="quiet" type="button" data-order="${code}">Lihat detail</button>
+        </td>
+    </tr>`;
 }
 
 async function loadLedger() {
@@ -396,12 +471,9 @@ async function loadLedger() {
         const items = await api(config.operasional + '/api/v1/pesanan' + query);
         if (version !== ledgerVersion) return;
         byId('ledger-count').textContent = items.length + ' transaksi';
-        byId('ledger-rows').innerHTML = items.length ? items.map((sale) =>
-            '<tr><td><strong class="order-code">' + html(sale.kode_pesanan) + '</strong></td><td>' + html(sale.nama_pelanggan) +
-            '</td><td>' + clock.format(new Date(sale.occurred_at)) + '</td><td><span class="status">' +
-            html(words(sale.status_operasional)) + '</span></td><td class="amount">' + money.format(sale.total) +
-            '</td><td class="detail-action"><button class="quiet" type="button" data-order="' + html(sale.kode_pesanan) + '">Lihat detail</button></td></tr>'
-        ).join('') : '<tr><td colspan="6" class="empty">Belum ada transaksi pada tanggal ini.</td></tr>';
+        byId('ledger-rows').innerHTML = items.length
+            ? items.map(renderLedgerRow).join('')
+            : '<tr><td colspan="6" class="empty">Belum ada transaksi pada tanggal ini.</td></tr>';
     } catch (error) {
         if (version !== ledgerVersion) return;
         byId('ledger-count').textContent = '';
@@ -431,15 +503,16 @@ function renderOrderHistory(sale) {
     const note = hasGap ? '<p class="muted">Sebagian perubahan status sebelumnya belum tercatat.</p>' : '';
 
     return '<section class="status-history" aria-labelledby="status-history-heading">' +
-        '<h3 id="status-history-heading">Riwayat status</h3>' + note + '<ol>' + rows + '</ol></section>';
+        '<h3 id="status-history-heading">Riwayat status</h3>' + note + '<ol role="list">' + rows + '</ol></section>';
 }
 
 async function showOrder(code) {
     try {
         const sale = await api(config.operasional + '/api/v1/pesanan/' + encodeURIComponent(code));
-        byId('detail-body').innerHTML = '<p><strong>' + html(sale.kode_pesanan) + '</strong> · ' +
-            html(sale.nama_pelanggan) + '</p><p class="muted">' + clock.format(new Date(sale.occurred_at)) +
-            ' WIB · ' + html(words(sale.status_operasional)) + '</p>' +
+        byId('detail-body').innerHTML = '<div class="detail-meta"><div><p><strong>' +
+            html(sale.kode_pesanan) + '</strong> · ' + html(sale.nama_pelanggan) +
+            '</p><p class="muted">' + clock.format(new Date(sale.occurred_at)) + ' WIB</p></div>' +
+            statusBadge(sale.status_operasional) + '</div>' +
             '<div class="detail-lines">' + sale.items.map((item) => '<div><span>' + Number(item.jumlah) +
                 ' × ' + html(item.nama_menu) + '</span><strong>' + money.format(item.subtotal) + '</strong></div>').join('') +
             '</div><div class="total"><span>Total</span><strong>' + money.format(sale.total) + '</strong></div>' +
@@ -511,6 +584,9 @@ byId('nav-pos').addEventListener('click', () => showSection('pos'));
 byId('nav-ledger').addEventListener('click', () => showSection('ledger'));
 byId('nav-queue').addEventListener('click', () => showSection('queue'));
 byId('reload-queue').addEventListener('click', () => loadQueue());
+byId('queue-filters').addEventListener('input', () => {
+    if (!byId('reload-queue').disabled) renderQueue();
+});
 byId('queue-list').addEventListener('click', (event) => {
     const action = event.target.closest('[data-queue-update]');
     if (action) {
@@ -532,6 +608,10 @@ byId('cart-list').addEventListener('click', (event) => {
 });
 byId('customer-name').addEventListener('input', (event) => event.target.setCustomValidity(''));
 byId('sale').addEventListener('submit', submitSale);
+byId('dismiss-receipt').addEventListener('click', () => {
+    byId('sale-receipt').hidden = true;
+    byId('pos-title').focus();
+});
 byId('cancel-pending').addEventListener('click', cancelPending);
 byId('date-filter').addEventListener('submit', (event) => {
     event.preventDefault();

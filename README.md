@@ -1,6 +1,6 @@
 # Jackrabbit Coffee Bar
 
-Untuk demo login pegawai, POS, dan buku transaksi, ikuti [Panduan Demo Checkpoint 2](docs/checkpoint-02.md).
+Untuk menjalankan demo TA03 dari Kasir hingga Buku transaksi dan riwayat status, ikuti [Panduan demo TA03](docs/checkpoint-02.md).
 
 ## Integrasi Sistem dan Komputasi Awan
 
