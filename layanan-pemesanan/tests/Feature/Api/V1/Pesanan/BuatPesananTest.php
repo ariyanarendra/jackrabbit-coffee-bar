@@ -20,6 +20,33 @@ class BuatPesananTest extends TestCase
         $this->withoutMiddleware(VerifikasiAkses::class);
     }
 
+    public function test_checkout_ulang_memakai_pesanan_yang_sama(): void
+    {
+        $payload = [
+            'checkout_id' => 'a2e8a1b7-e66a-4882-aa99-65ccb55d97d6',
+            'kanal' => 'pos',
+            'nama_pelanggan' => 'Andi',
+            'items' => [[
+                'kode_menu' => 'MNU-001',
+                'nama_menu' => 'Cafe Latte',
+                'jumlah' => 2,
+                'harga_satuan' => 25000,
+            ]],
+        ];
+
+        $created = $this->postJson('/api/v1/pesanan', $payload)->assertCreated();
+        $this->postJson('/api/v1/pesanan', $payload)
+            ->assertCreated()
+            ->assertExactJson($created->json())
+            ->assertHeader('Location', $created->headers->get('Location'));
+
+        $payload['items'][0]['jumlah'] = 3;
+        $this->postJson('/api/v1/pesanan', $payload)->assertConflict();
+
+        $this->assertDatabaseCount('pesanans', 1);
+        $this->assertDatabaseCount('pesanan_items', 1);
+    }
+
     public function test_payload_valid_creates_pesanan_and_returns_201(): void
     {
         $response = $this->postJson('/api/v1/pesanan', [

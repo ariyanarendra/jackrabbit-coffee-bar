@@ -18,10 +18,11 @@ class BuatPesananRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'checkout_id' => ['sometimes', 'required', 'uuid'],
             'kanal' => ['required', 'string'],
             'nama_pelanggan' => ['required', 'string', 'min:1'],
             'items' => ['required', 'array', 'min:1'],
-            'items.*.kode_menu' => ['required', 'string'],
+            'items.*.kode_menu' => ['required', 'string', 'distinct'],
             'items.*.nama_menu' => ['required', 'string'],
             'items.*.jumlah' => ['required', 'integer', 'min:1'],
             'items.*.harga_satuan' => ['required', 'integer', 'min:0'],

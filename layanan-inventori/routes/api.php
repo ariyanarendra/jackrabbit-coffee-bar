@@ -28,4 +28,8 @@ Route::prefix('v1')->middleware('throttle:per-klien')->group(function (): void {
     Route::post('stok/kurangi', [InventoriController::class, 'kurangiStok'])
         ->middleware('jwt:inventori:tulis')
         ->name('inventori.stok.kurangi');
+
+    Route::post('stok/batalkan-pengurangan', [InventoriController::class, 'batalkanPengurangan'])
+        ->middleware('jwt:inventori:tulis')
+        ->name('inventori.stok.batalkan-pengurangan');
 });

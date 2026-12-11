@@ -193,4 +193,10 @@ dialog::backdrop { background: #18231cb3; }
     .menu-price { grid-column: 2; min-width: 0; font-size: 13px; }
     .menu-item .add { grid-column: 3; padding-inline: 5px; }
     .filters label { width: 100%; }
+    .table-wrap table { min-width: 0; }
+    .table-wrap :is(th, td):nth-child(3),
+    .table-wrap :is(th, td):nth-child(4) { display: none; }
+    .table-wrap :is(th, td) { padding-inline: 6px; }
+    .table-wrap td:nth-child(2) { overflow-wrap: anywhere; }
+    .detail-action .quiet { min-width: 0; padding-inline: 6px; }
 }

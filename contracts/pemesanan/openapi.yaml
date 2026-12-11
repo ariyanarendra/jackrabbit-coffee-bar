@@ -25,7 +25,9 @@ paths:
       security:
         - JackrabbitOAuth: ['pesanan:tulis']
       summary: Membuat pesanan baru
-      description: Membuat pesanan dengan status awal menunggu.
+      description: >
+        Membuat pesanan dengan status awal menunggu. Pengulangan dengan checkout_id
+        dan isi yang sama mengembalikan pesanan yang tersimpan.
       requestBody:
         required: true
         content:
@@ -42,7 +44,7 @@ paths:
         '409':
           $ref: '#/components/responses/StatusPesananTidakValid'
         '201':
-          description: Pesanan berhasil dibuat
+          description: Pesanan berhasil dibuat atau ditemukan dari percobaan checkout yang sama
           headers:
             Location:
               description: Lokasi pesanan yang berhasil dibuat
@@ -146,8 +148,18 @@ paths:
         - Pesanan
       operationId: batalkanPesanan
       summary: Membatalkan pesanan
-      description: Membatalkan pesanan yang masih berstatus menunggu.
+      description: >
+        Membatalkan pesanan menunggu setelah Inventori memastikan stok dipulihkan
+        jika sebelumnya sempat berkurang. Pengulangan mengembalikan status dibatalkan.
+      security:
+        - JackrabbitOAuth: ['pesanan:tulis']
       responses:
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/IzinTidakCukup'
+        '503':
+          $ref: '#/components/responses/LayananAutentikasiTidakTersedia'
         '200':
           description: Pesanan berhasil dibatalkan
           content:
@@ -256,6 +268,11 @@ components:
         - nama_pelanggan
         - items
       properties:
+        checkout_id:
+          type: string
+          format: uuid
+          description: Identitas percobaan checkout yang tetap sama saat permintaan diulang.
+          example: a2e8a1b7-e66a-4882-aa99-65ccb55d97d6
         kanal:
           type: string
           description: Kanal asal pesanan. Daftar nilai yang diperbolehkan belum diputuskan pada Tahap 7.

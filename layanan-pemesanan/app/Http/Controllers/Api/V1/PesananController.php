@@ -22,12 +22,30 @@ class PesananController extends Controller
         InventoriClient $inventori,
     ): JsonResponse {
         $data = $request->validated();
+        $checkoutId = $data['checkout_id'] ?? null;
+        unset($data['checkout_id']);
 
-        if ($request->attributes->get('oidc_client') === 'jackrabbit-web') {
-            $data['items'] = $inventori->lengkapiItem($data['items']);
+        $client = $request->attributes->get('oidc_client');
+        $subject = $request->attributes->get('oidc_subject');
+        $key = null;
+        $hash = null;
+        $pesanan = null;
+
+        if ($checkoutId !== null) {
+            $key = hash('sha256', json_encode([$client, $subject, strtolower($checkoutId)], JSON_THROW_ON_ERROR));
+            $hash = hash('sha256', json_encode($data, JSON_THROW_ON_ERROR));
+            $pesanan = $buatPesanan->cariCheckout($key, $hash);
         }
 
-        $pesanan = $buatPesanan->handle($data);
+        if ($pesanan === null) {
+            if ($client === 'jackrabbit-web') {
+                $data['items'] = $inventori->lengkapiItem($data['items']);
+            }
+
+            $pesanan = $key === null
+                ? $buatPesanan->handle($data)
+                : $buatPesanan->handle($data, $key, $hash);
+        }
 
         $response = (new PesananResource($pesanan))->response();
         $response->setStatusCode(201);

@@ -2,7 +2,15 @@
 
 ## Menjalankan demo di Ubuntu
 
-Gunakan Docker Desktop dengan integrasi WSL. Image lokal `sail-8.5/app` berasal dari setup Laravel Sail proyek. Jika image belum ada, ikuti bagian instalasi Sail pada README sebelum menjalankan demo.
+Gunakan Docker Desktop dengan integrasi WSL, lalu clone repo ke filesystem Ubuntu. Jika image lokal `sail-8.5/app` belum ada, siapkan PHP dan Composer sesuai bagian Menjalankan Layanan Pemesanan dari Nol pada README. Dari root repo, buat image satu kali dengan perintah berikut.
+
+```bash
+composer --working-dir=layanan-pemesanan install --no-interaction --prefer-dist
+docker build --build-arg "WWWGROUP=$(id -g)" \
+  -t sail-8.5/app layanan-pemesanan/vendor/laravel/sail/runtimes/8.5
+```
+
+Run pertama akan memasang dependency layanan yang belum tersedia dan membuat akun serta data demo.
 
 Dari root checkout Checkpoint 2:
 

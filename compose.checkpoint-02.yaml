@@ -24,6 +24,9 @@ x-common-env: &common-env
 x-order-env: &order-env
   <<: *common-env
   APP_URL: http://localhost:8091
+  DB_SQLITE_BUSY_TIMEOUT: '5000'
+  DB_SQLITE_JOURNAL_MODE: WAL
+  DB_SQLITE_TRANSACTION_MODE: IMMEDIATE
   CP2_KEYCLOAK_PUBLIC_URL: http://localhost:8092/realms/jackrabbit/protocol/openid-connect
   CP2_KEYCLOAK_INTERNAL_URL: http://keycloak:8080/realms/jackrabbit/protocol/openid-connect
   CP2_INVENTORI_URL: http://localhost:8093
@@ -90,6 +93,9 @@ services:
     environment:
       <<: *common-env
       APP_URL: http://localhost:8093
+      DB_SQLITE_BUSY_TIMEOUT: '5000'
+      DB_SQLITE_JOURNAL_MODE: WAL
+      DB_SQLITE_TRANSACTION_MODE: IMMEDIATE
       OIDC_JWKS_URL: http://keycloak:8080/realms/jackrabbit/protocol/openid-connect/certs
     command: ['touch "$$DB_DATABASE" && php artisan migrate --force && php artisan db:seed --class=DemoCheckpointSeeder --force && exec php artisan serve --host=0.0.0.0 --port=8000 --no-reload']
     healthcheck: *health

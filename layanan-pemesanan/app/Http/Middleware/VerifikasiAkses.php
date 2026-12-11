@@ -61,6 +61,7 @@ class VerifikasiAkses
         }
 
         $request->attributes->set('oidc_client', $klaim['azp'] ?? null);
+        $request->attributes->set('oidc_subject', $klaim['sub'] ?? null);
 
         return $next($request);
     }

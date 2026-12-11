@@ -21,16 +21,7 @@ class InventoriClient
             ->asJson()
             ->timeout(5)
             ->withToken($this->ambilAccessToken())
-            ->post('/api/v1/stok/kurangi', [
-                'kode_pesanan' => $pesanan->kode_pesanan,
-                'items' => $pesanan->items
-                    ->map(fn ($item): array => [
-                        'kode_menu' => $item->kode_menu,
-                        'jumlah' => $item->jumlah,
-                    ])
-                    ->values()
-                    ->all(),
-            ]);
+            ->post('/api/v1/stok/kurangi', $this->payloadStok($pesanan));
 
         if (in_array($response->status(), [404, 409], true)) {
             $detail = $response->json('detail');
@@ -52,6 +43,39 @@ class InventoriClient
                 'Respons layanan Inventori tidak sesuai kontrak.',
             );
         }
+    }
+
+    public function batalkanPengurangan(Pesanan $pesanan): void
+    {
+        $response = Http::baseUrl(rtrim((string) config('services.inventori.base_url'), '/'))
+            ->acceptJson()
+            ->asJson()
+            ->timeout(5)
+            ->withToken($this->ambilAccessToken())
+            ->post('/api/v1/stok/batalkan-pengurangan', $this->payloadStok($pesanan))
+            ->throw();
+
+        if (
+            $response->json('data.kode_pesanan') !== $pesanan->kode_pesanan
+            || $response->json('data.status') !== 'pengurangan_dibatalkan'
+        ) {
+            throw new UnexpectedValueException('Inventori belum mengonfirmasi pembatalan pengurangan stok.');
+        }
+    }
+
+    /** @return array{kode_pesanan: string, items: list<array{kode_menu: string, jumlah: int}>} */
+    private function payloadStok(Pesanan $pesanan): array
+    {
+        return [
+            'kode_pesanan' => $pesanan->kode_pesanan,
+            'items' => $pesanan->items
+                ->map(fn ($item): array => [
+                    'kode_menu' => $item->kode_menu,
+                    'jumlah' => $item->jumlah,
+                ])
+                ->values()
+                ->all(),
+        ];
     }
 
     /**

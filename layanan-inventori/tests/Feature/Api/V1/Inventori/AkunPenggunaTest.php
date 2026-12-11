@@ -52,6 +52,46 @@ class AkunPenggunaTest extends TestCase
         ]);
     }
 
+    public function test_pemesanan_mengembalikan_stok_sekali_dan_pengurangan_susulan_ditolak(): void
+    {
+        $this->buatMenu();
+        $payload = [
+            'kode_pesanan' => self::KODE_PESANAN,
+            'items' => [['kode_menu' => self::KODE_MENU, 'jumlah' => 2]],
+        ];
+        $url = '/api/v1/stok/batalkan-pengurangan';
+        $this->withToken($this->tokenAri())->postJson($url, $payload)->assertForbidden();
+
+        $this->withToken($this->tokenPemesanan());
+        $this->postJson('/api/v1/stok/kurangi', $payload)->assertOk();
+        $this->postJson($url, $payload)->assertOk()->assertJsonPath('data.status', 'pengurangan_dibatalkan');
+        $this->postJson($url, $payload)->assertOk();
+        $this->postJson('/api/v1/stok/kurangi', $payload)->assertConflict();
+        $this->assertDatabaseCount('riwayat_stok', 2);
+        $this->assertDatabaseHas('riwayat_stok', [
+            'kode_pesanan' => self::KODE_PESANAN,
+            'perubahan' => 2,
+            'alasan' => 'pembatalan',
+            'oleh' => 'klien:layanan-pemesanan',
+        ]);
+        $this->assertDatabaseHas('menus', ['kode_menu' => self::KODE_MENU, 'stok' => 10]);
+    }
+
+    public function test_pembatalan_sebelum_pengurangan_menolak_pengurangan_yang_terlambat(): void
+    {
+        $this->buatMenu();
+        $payload = [
+            'kode_pesanan' => self::KODE_PESANAN,
+            'items' => [['kode_menu' => self::KODE_MENU, 'jumlah' => 2]],
+        ];
+
+        $this->withToken($this->tokenPemesanan());
+        $this->postJson('/api/v1/stok/batalkan-pengurangan', $payload)->assertOk();
+        $this->postJson('/api/v1/stok/kurangi', $payload)->assertConflict();
+        $this->assertDatabaseEmpty('riwayat_stok');
+        $this->assertDatabaseHas('menus', ['kode_menu' => self::KODE_MENU, 'stok' => 10]);
+    }
+
     public function test_profil_memerlukan_token(): void
     {
         $this->getJson('/api/v1/saya')

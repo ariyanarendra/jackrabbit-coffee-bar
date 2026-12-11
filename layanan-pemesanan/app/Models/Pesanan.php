@@ -12,6 +12,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'nama_pelanggan',
     'status',
     'total',
+    'checkout_key',
+    'checkout_hash',
 ])]
 class Pesanan extends Model
 {

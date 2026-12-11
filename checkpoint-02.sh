@@ -33,6 +33,11 @@ if [[ "${1:-}" == berhenti ]]; then
     exit
 fi
 
+if ! docker image inspect sail-8.5/app >/dev/null 2>&1; then
+    printf '%s\n' 'Image sail-8.5/app belum tersedia. Ikuti langkah membuat image di docs/checkpoint-02.md.' >&2
+    exit 1
+fi
+
 mkdir -p keycloak/.cp2
 python3 - <<'PY'
 import json

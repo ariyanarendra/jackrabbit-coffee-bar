@@ -1,5 +1,6 @@
 <?php
 
+use App\Exceptions\KonflikCheckoutException;
 use App\Exceptions\PesananTidakDapatDibatalkanException;
 use App\Exceptions\StatusPesananTidakValidException;
 use App\Exceptions\StokInventoriTidakTersediaException;
@@ -76,7 +77,7 @@ return Application::configure(basePath: dirname(__DIR__))
         });
 
         $exceptions->render(function (
-            StatusPesananTidakValidException $exception,
+            StatusPesananTidakValidException|KonflikCheckoutException $exception,
             Request $request,
         ): ?JsonResponse {
             if (! $request->is('api/*')) {

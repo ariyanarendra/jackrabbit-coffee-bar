@@ -7,6 +7,8 @@ let token;
 let profile;
 let menu = [];
 let pendingCode;
+let pendingOrder;
+let checkoutDraft;
 let working = false;
 let ledgerVersion = 0;
 
@@ -25,6 +27,8 @@ function notice(message, type = 'info') {
 
 function signedOut(message) {
     token = undefined;
+    byId('detail').close();
+    byId('account').hidden = true;
     byId('workspace').hidden = true;
     byId('login-panel').hidden = false;
     if (message) {
@@ -65,41 +69,61 @@ function renderMenu() {
     const matches = menu.filter((item) => (item.nama_menu + ' ' + item.kode_menu).toLowerCase().includes(term));
 
     byId('menu-count').textContent = matches.length + ' item';
+    const locked = Boolean(pendingCode || checkoutDraft || working);
     byId('menu-list').innerHTML = matches.length ? matches.map((item) =>
         '<article class="menu-item"><div class="menu-name"><h3>' + html(item.nama_menu) +
         '</h3><span class="menu-code">' + html(item.kode_menu) + '</span></div>' +
         '<span class="menu-stock" aria-label="Stok ' + Number(item.stok) + '">' + Number(item.stok) + '</span>' +
         '<strong class="menu-price">' + money.format(item.harga_satuan) + '</strong>' +
         '<button type="button" class="add" data-menu="' + html(item.kode_menu) + '" aria-label="Tambah ' +
-        html(item.nama_menu) + '"' + (item.stok <= 0 || pendingCode || working ? ' disabled' : '') + '>Tambah</button></article>'
+        html(item.nama_menu) + '"' + (item.stok <= 0 || locked ? ' disabled' : '') + '>Tambah</button></article>'
     ).join('') : '<p class="empty">Menu tidak ditemukan.</p>';
 }
 
 function renderCart() {
     let total = 0;
+    const locked = Boolean(pendingCode || checkoutDraft || working);
+    const savedItems = pendingOrder?.items ?? checkoutDraft?.items;
+    const entries = savedItems
+        ? savedItems.map((item) => ({ item, qty: item.jumlah }))
+        : [...basket.values()];
 
-    byId('cart-list').innerHTML = [...basket.values()].map(({ item, qty }) => {
+    byId('cart-list').innerHTML = entries.map(({ item, qty }) => {
         total += item.harga_satuan * qty;
         const label = html(item.nama_menu);
+        if (pendingCode || checkoutDraft) {
+            return '<div class="cart-item"><div><strong>' + qty + ' × ' + label +
+                '</strong><small>' + money.format(item.harga_satuan * qty) + '</small></div></div>';
+        }
+
         return '<div class="cart-item"><div><strong>' + label + '</strong><small>' +
             money.format(item.harga_satuan * qty) + '</small></div><div class="quantity">' +
             '<button type="button" data-qty="minus" data-code="' + html(item.kode_menu) +
-            '" aria-label="Kurangi ' + label + '"' + (working || pendingCode ? ' disabled' : '') + '>−</button>' +
+            '" aria-label="Kurangi ' + label + '"' + (locked ? ' disabled' : '') + '>−</button>' +
             '<span>' + qty + '</span><button type="button" data-qty="plus" data-code="' + html(item.kode_menu) +
-            '" aria-label="Tambah satu ' + label + '"' + (working || pendingCode ? ' disabled' : '') + '>+</button></div></div>';
-    }).join('') || '<p class="empty">Pesanan masih kosong.</p>';
+            '" aria-label="Tambah satu ' + label + '"' + (locked ? ' disabled' : '') + '>+</button></div></div>';
+    }).join('') || (pendingCode
+        ? '<p class="empty">Rincian pesanan sedang dimuat atau belum tersedia.</p>'
+        : '<p class="empty">Pesanan masih kosong.</p>');
 
-    byId('cart-total').textContent = money.format(total);
-    byId('customer-name').disabled = Boolean(pendingCode) || working;
-    byId('checkout').disabled = working || (basket.size === 0 && !pendingCode);
-    byId('checkout').textContent = pendingCode ? 'Lanjutkan ' + pendingCode : 'Konfirmasi pesanan';
+    byId('cart-total').textContent = pendingCode && !pendingOrder && entries.length === 0
+        ? '—'
+        : money.format(pendingOrder?.total ?? total);
+    const customerField = byId('customer-name');
+    const savedName = pendingOrder?.nama_pelanggan ?? checkoutDraft?.nama_pelanggan;
+    if (savedName) customerField.value = savedName;
+    customerField.disabled = locked;
+    byId('checkout').disabled = working || (basket.size === 0 && !pendingCode && !checkoutDraft);
+    byId('checkout').textContent = pendingCode
+        ? 'Lanjutkan ' + pendingCode
+        : checkoutDraft ? 'Coba kirim lagi' : 'Konfirmasi pesanan';
     byId('cancel-pending').hidden = !pendingCode;
     byId('cancel-pending').disabled = working;
     renderMenu();
 }
 
 function updateBasket(code, difference) {
-    if (working || pendingCode) return;
+    if (working || pendingCode || checkoutDraft) return;
     const item = menu.find((candidate) => candidate.kode_menu === code);
     if (!item) return;
 
@@ -113,7 +137,64 @@ function rememberPending(code) {
     pendingCode = code;
     const key = 'jackrabbit-cp2-pending-' + profile.username;
     if (code) sessionStorage.setItem(key, code);
+    else {
+        sessionStorage.removeItem(key);
+        pendingOrder = undefined;
+    }
+}
+
+function rememberDraft(draft) {
+    checkoutDraft = draft;
+    const key = 'jackrabbit-cp2-checkout-' + profile.username;
+    if (draft) sessionStorage.setItem(key, JSON.stringify(draft));
     else sessionStorage.removeItem(key);
+}
+
+function restoredDraft() {
+    const value = sessionStorage.getItem('jackrabbit-cp2-checkout-' + profile.username);
+    if (!value) return undefined;
+    try {
+        const draft = JSON.parse(value);
+        if (draft?.checkout_id && Array.isArray(draft.items)) return draft;
+    } catch {
+        // Abaikan data sesi yang sudah tidak bisa dibaca.
+    }
+    rememberDraft(null);
+}
+
+async function loadPos() {
+    working = Boolean(pendingCode);
+    renderCart();
+
+    try {
+        if (pendingCode) {
+            const code = pendingCode;
+            const data = await api('/api/v1/pesanan/' + encodeURIComponent(code));
+            if (data.status === 'menunggu') {
+                pendingOrder = data;
+                notice('Pesanan ' + code + ' masih menunggu. Kamu bisa melanjutkan atau membatalkannya.');
+            } else {
+                rememberPending(null);
+                rememberDraft(null);
+                notice('Pesanan ' + code + ' sudah ' + words(data.status) + '.');
+            }
+        } else if (checkoutDraft) {
+            notice('Status pengiriman sebelumnya belum diketahui. Klik Coba kirim lagi untuk meneruskan pesanan yang sama.');
+        }
+
+        await loadMenu();
+    } catch (error) {
+        if (pendingCode && error.status === 404) {
+            rememberPending(null);
+            rememberDraft(null);
+            notice('Pesanan tertunda tidak ditemukan. Muat ulang untuk memulai lagi.', 'error');
+        } else {
+            explain(error);
+        }
+    } finally {
+        working = false;
+        renderCart();
+    }
 }
 
 async function loadMenu() {
@@ -123,23 +204,39 @@ async function loadMenu() {
 
 async function submitSale(event) {
     event.preventDefault();
-    if (working || (!pendingCode && basket.size === 0)) return;
+    if (working || (!pendingCode && !checkoutDraft && basket.size === 0)) return;
 
-    const customer = byId('customer-name').value.trim();
-    if (!pendingCode && !customer) return;
+    const customerField = byId('customer-name');
+    const customer = customerField.value.trim();
+    if (!pendingCode && !checkoutDraft && !customer) {
+        customerField.setCustomValidity('Masukkan nama pelanggan.');
+        customerField.reportValidity();
+        return;
+    }
     working = true;
     renderCart();
     notice('Pesanan sedang diproses.');
 
     try {
         if (!pendingCode) {
-            const items = [...basket.values()].map(({ item, qty }) => ({
-                kode_menu: item.kode_menu, nama_menu: item.nama_menu, jumlah: qty, harga_satuan: item.harga_satuan,
-            }));
-            const data = await api('/api/v1/pesanan', {
-                method: 'POST', data: { kanal: 'pos', nama_pelanggan: customer, items },
-            });
+            if (!checkoutDraft) {
+                const items = [...basket.values()].map(({ item, qty }) => ({
+                    kode_menu: item.kode_menu, nama_menu: item.nama_menu, jumlah: qty, harga_satuan: item.harga_satuan,
+                }));
+                rememberDraft({ checkout_id: crypto.randomUUID(), kanal: 'pos', nama_pelanggan: customer, items });
+            }
+
+            const data = await api('/api/v1/pesanan', { method: 'POST', data: checkoutDraft });
+            if (data.status === 'dibatalkan') {
+                rememberDraft(null);
+                basket.clear();
+                byId('sale').reset();
+                notice('Pesanan ' + data.kode_pesanan + ' sudah dibatalkan.');
+                return;
+            }
             rememberPending(data.kode_pesanan);
+            pendingOrder = data;
+            rememberDraft(null);
         }
 
         const order = pendingCode;
@@ -155,7 +252,7 @@ async function submitSale(event) {
         rememberPending(null);
         basket.clear();
         byId('sale').reset();
-        notice('Pesanan ' + order + ' dikonfirmasi dan dikirim ke buku transaksi.', 'success');
+        notice('Pesanan ' + order + ' dikonfirmasi. Buku transaksi akan menampilkannya setelah sinkronisasi.', 'success');
         try {
             await loadMenu();
         } catch (error) {
@@ -163,7 +260,12 @@ async function submitSale(event) {
             notice('Pesanan ' + order + ' sudah dikonfirmasi. Stok terbaru belum bisa dimuat.', 'success');
         }
     } catch (error) {
-        explain(error);
+        if (!pendingCode && checkoutDraft && error.status === 422) rememberDraft(null);
+        if (!pendingCode && checkoutDraft && !error.status) {
+            notice('Status pengiriman belum diketahui. Klik Coba kirim lagi untuk meneruskan pesanan yang sama.', 'error');
+        } else {
+            explain(error);
+        }
     } finally {
         working = false;
         renderCart();
@@ -177,7 +279,10 @@ async function cancelPending() {
     try {
         await api('/api/v1/pesanan/' + encodeURIComponent(pendingCode) + '/batal', { method: 'POST' });
         rememberPending(null);
-        notice('Pesanan tertunda dibatalkan. Jumlah menu bisa diubah kembali.');
+        notice('Pesanan tertunda dibatalkan.');
+        await loadMenu().catch((error) => {
+            if (error.status !== 401) notice('Pesanan sudah dibatalkan. Stok terbaru belum bisa dimuat.');
+        });
     } catch (error) {
         explain(error);
     } finally {
@@ -218,7 +323,8 @@ async function showOrder(code) {
     try {
         const sale = await api(config.operasional + '/api/v1/pesanan/' + encodeURIComponent(code));
         byId('detail-body').innerHTML = '<p><strong>' + html(sale.kode_pesanan) + '</strong> · ' +
-            html(sale.nama_pelanggan) + '</p><p class="muted">' + clock.format(new Date(sale.occurred_at)) + ' WIB</p>' +
+            html(sale.nama_pelanggan) + '</p><p class="muted">' + clock.format(new Date(sale.occurred_at)) +
+            ' WIB · ' + html(words(sale.status_operasional)) + '</p>' +
             '<div class="detail-lines">' + sale.items.map((item) => '<div><span>' + Number(item.jumlah) +
                 ' × ' + html(item.nama_menu) + '</span><strong>' + money.format(item.subtotal) + '</strong></div>').join('') +
             '</div><div class="total"><span>Total</span><strong>' + money.format(sale.total) + '</strong></div>';
@@ -237,7 +343,7 @@ function showSection(section) {
     byId('nav-ledger').setAttribute('aria-pressed', String(section === 'ledger'));
     notice('');
 
-    if (section === 'pos') loadMenu().catch(explain);
+    if (section === 'pos') loadPos();
     if (section === 'ledger') loadLedger();
 }
 
@@ -253,6 +359,7 @@ async function start() {
         token = (await res.json()).access_token;
         profile = await api(config.inventori + '/api/v1/saya');
         pendingCode = sessionStorage.getItem('jackrabbit-cp2-pending-' + profile.username);
+        checkoutDraft = restoredDraft();
 
         byId('account-name').textContent = profile.nama || profile.username;
         byId('account-role').textContent = profile.peran.map(words).join(', ') || 'Pegawai';
@@ -282,6 +389,7 @@ byId('cart-list').addEventListener('click', (event) => {
     const button = event.target.closest('[data-qty]');
     if (button) updateBasket(button.dataset.code, button.dataset.qty === 'plus' ? 1 : -1);
 });
+byId('customer-name').addEventListener('input', (event) => event.target.setCustomValidity(''));
 byId('sale').addEventListener('submit', submitSale);
 byId('cancel-pending').addEventListener('click', cancelPending);
 byId('date-filter').addEventListener('submit', (event) => {

@@ -287,14 +287,65 @@ paths:
         '500':
           $ref: '#/components/responses/KesalahanInternal'
 
+  /stok/batalkan-pengurangan:
+    post:
+      tags:
+        - Inventori
+      operationId: batalkanPenguranganStok
+      summary: Membatalkan pengurangan stok
+      description: >
+        Mengembalikan stok yang sempat berkurang untuk pesanan tersebut dan
+        menolak pengurangan susulan. Pengulangan permintaan yang sama tidak
+        menambah stok lagi. Hanya untuk akun layanan Pemesanan.
+      security:
+        - JackrabbitOAuth: ['inventori:tulis']
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KurangiStokRequest'
+      responses:
+        '200':
+          description: Pengurangan stok tercatat sebagai dibatalkan
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [kode_pesanan, status]
+                    properties:
+                      kode_pesanan:
+                        type: string
+                        example: PSN-000001
+                      status:
+                        type: string
+                        enum: [pengurangan_dibatalkan]
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/ScopeTidakCukup'
+        '404':
+          $ref: '#/components/responses/MenuTidakDitemukan'
+        '409':
+          $ref: '#/components/responses/StokTidakMencukupi'
+        '422':
+          $ref: '#/components/responses/RequestTidakValid'
+        '429':
+          $ref: '#/components/responses/TerlaluBanyakPermintaan'
+        '500':
+          $ref: '#/components/responses/KesalahanInternal'
+
 components:
   securitySchemes:
     JackrabbitOAuth:
       type: oauth2
       description: >
         Access token untuk Layanan Inventori dari realm jackrabbit di lingkungan Checkpoint 2.
-        Aplikasi memakai Client Credentials, sedangkan pegawai memakai
-        Authorization Code dengan PKCE S256 melalui klien kasir-web.
+        Aplikasi memakai Client Credentials. Pegawai memakai Authorization Code dengan PKCE S256.
       flows:
         clientCredentials:
           tokenUrl: http://localhost:8092/realms/jackrabbit/protocol/openid-connect/token
@@ -602,7 +653,7 @@ components:
           example: -2
         alasan:
           type: string
-          enum: [penjualan]
+          enum: [penjualan, pembatalan]
         stok_sesudah:
           type: integer
           minimum: 0

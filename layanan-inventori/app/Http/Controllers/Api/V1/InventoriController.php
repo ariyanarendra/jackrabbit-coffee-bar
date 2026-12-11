@@ -65,6 +65,27 @@ class InventoriController extends Controller
         ]);
     }
 
+    public function batalkanPengurangan(KurangiStokRequest $request, KurangiStokAction $action): JsonResponse
+    {
+        $klien = $request->attributes->get('klien');
+
+        if ($klien !== 'layanan-pemesanan' || $request->attributes->get('pengguna') !== null) {
+            return response()->json([
+                'type' => 'about:blank',
+                'title' => 'Akses ditolak',
+                'status' => 403,
+                'detail' => 'Pembatalan pengurangan stok hanya dapat dilakukan oleh layanan Pemesanan.',
+                'instance' => $request->getPathInfo(),
+            ], 403, ['Content-Type' => 'application/problem+json']);
+        }
+
+        $validated = $request->validated();
+
+        return response()->json([
+            'data' => $action->batalkan($validated['kode_pesanan'], $validated['items'], $klien),
+        ]);
+    }
+
     private function cariMenu(string $kode): Menu
     {
         return Menu::query()

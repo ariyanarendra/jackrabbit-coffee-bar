@@ -12,5 +12,6 @@ class PenguranganStok extends Model
     protected $fillable = [
         'kode_pesanan',
         'payload_hash',
+        'dibatalkan_pada',
     ];
 }
