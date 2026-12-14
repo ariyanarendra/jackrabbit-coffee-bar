@@ -158,6 +158,31 @@ h3 { font-size: 15px; font-weight: 650; }
 .panel-heading, .ledger-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding: 16px; }
 .count, .muted { color: var(--muted); font-size: 13px; }
 .panel-heading .count { margin-top: 3px; }
+.menu-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.stock-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+#stock .pos-grid:has(#restock-form[hidden]) { grid-template-columns: minmax(0, 1fr); }
+.stock-list { list-style: none; margin: 0; padding: 0; }
+.stock-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(76px, auto);
+    align-items: center;
+    gap: 8px 16px;
+    padding: 12px 16px;
+    border-top: 1px solid var(--line);
+}
+.stock-row > div { min-width: 0; overflow-wrap: anywhere; }
+.stock-row .order-code { display: block; margin-top: 3px; font-size: 12px; }
+.stock-row .stock-units { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.status-badge[data-state="stok_habis"] { background: #f8eae4; color: #782f20; }
+.status-badge[data-state="stok_tersedia"] { background: #e1eee2; color: #285333; }
+#restock-current { margin-top: 5px; }
+.stock-history-controls { display: flex; align-items: end; gap: 8px 12px; flex-wrap: wrap; }
+.stock-history-controls label { display: grid; gap: 5px; font-size: 13px; font-weight: 650; }
+.stock-history-controls select { min-width: min(30ch, 100%); }
+.stock-history-table td { overflow-wrap: anywhere; }
+.stock-history-ref { display: block; margin-top: 4px; }
+.stock-history-delta[data-direction="tambah"] { color: #285333; font-weight: 700; }
+.stock-history-delta[data-direction="kurang"] { color: #782f20; font-weight: 700; }
 .search { width: min(100%, 238px); }
 input, select {
     max-width: 100%;
@@ -306,8 +331,22 @@ input::placeholder { color: #626b60; }
     border-radius: var(--radius);
     background: var(--surface);
 }
-.filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ledger-summary { display: flex; align-items: center; gap: 14px; margin-inline-start: auto; }
+.ledger-summary-total {
+    display: grid;
+    gap: 2px;
+    padding-inline-start: 14px;
+    border-inline-start: 1px solid var(--line);
+    text-align: end;
+}
+.ledger-summary-total strong { color: var(--green-dark); font-size: 21px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ledger-summary-period { display: grid; gap: 2px; text-align: end; }
+.ledger-summary-period strong { font-size: 13px; }
+.filters, .ledger-range { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; }
+.filters label { display: grid; gap: 4px; font-size: 12px; font-weight: 650; }
 .filters input { width: auto; }
+.ledger-range { border: 0; padding: 0; margin: 0; min-width: 0; }
+#ledger-year { width: 10ch; }
 .table-wrap { overflow-x: auto; }
 table { width: 100%; min-width: 620px; border-collapse: collapse; text-align: left; }
 th, td { padding: 11px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
@@ -339,6 +378,25 @@ td.amount { font-weight: 650; }
 
 .pos-sidebar { min-width: 0; }
 .pos-sidebar:has(.sale-receipt:not([hidden])) > .cart { display: none; }
+
+.tracking-panel { margin-top: 16px; }
+.tracking-message { padding: 0 16px 14px; font-size: 13px; }
+.tracking-list { list-style: none; margin: 0; padding: 0; max-height: 280px; overflow: auto; }
+.tracking-order {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding: 11px 16px;
+    border-top: 1px solid var(--line);
+}
+.tracking-order > div { min-width: 0; overflow-wrap: anywhere; }
+.tracking-order .order-code { display: block; margin-bottom: 2px; font-size: 12px; }
+.tracking-order[data-state="siap_diambil"] { background: #f0f6ed; }
+.tracking-status { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px 8px; }
+.tracking-status button { padding-inline: 9px; min-height: 34px; }
+.status-badge[data-state="sinkronisasi"] { background: #eeeae3; color: #4c483f; }
 
 .sale-receipt {
     overflow: hidden;
@@ -470,4 +528,36 @@ dialog::backdrop { background: #14271fb3; }
     .menu-price { grid-column: 2; min-width: 0; font-size: 13px; }
     .menu-item .add { grid-column: 3; padding-inline: 5px; }
     .filters label { width: 100%; }
+}
+
+#receipt-preview { padding: 20px; }
+.receipt-print-actions { padding: 0 20px 20px; display: flex; justify-content: flex-end; }
+.receipt-print-page { display: none; }
+.order-receipt { color: #172c25; font-size: 14px; }
+.order-receipt-header { text-align: center; padding-bottom: 14px; border-bottom: 2px solid #315340; }
+.order-receipt-brand { font-family: var(--display); font-size: 25px; font-weight: 700; }
+.order-receipt-title { margin-top: 4px; }
+.order-receipt-meta { margin-block: 14px; display: grid; gap: 6px; }
+.order-receipt-meta > div { display: grid; grid-template-columns: minmax(94px, auto) 1fr; gap: 8px; }
+.order-receipt-meta dd { margin: 0; text-align: right; overflow-wrap: anywhere; font-weight: 600; }
+.order-receipt-table { min-width: 0; }
+.order-receipt-table :is(td, th) { padding: 8px 5px; }
+.order-receipt-table td { overflow-wrap: anywhere; }
+.order-receipt-table td:first-child { padding-inline-start: 0; }
+.order-receipt-table :is(th, td):last-child { padding-inline-end: 0; }
+.order-receipt-table :is(th, td):nth-child(2) { text-align: center; white-space: nowrap; }
+.order-receipt-total { display: flex; justify-content: space-between; gap: 12px; padding-top: 12px; margin-top: 10px; border-top: 2px solid #315340; font-size: 17px; font-weight: 700; }
+@media (max-width: 390px) {
+    #receipt-preview { padding-inline: 12px; }
+    .order-receipt-table :is(td, th) { font-size: 11px; }
+}
+@page jackrabbit-receipt { size: A4; margin: 14mm; }
+@media print {
+    html:has(body.printing-receipt) { background: #fff; }
+    body.printing-receipt { margin: 0; min-height: 0; background: #fff; }
+    body.printing-receipt > :not(.receipt-print-page) { display: none !important; }
+    body.printing-receipt > .receipt-print-page { display: block; page: jackrabbit-receipt; }
+    .receipt-print-page .order-receipt { width: 110mm; max-width: 100%; margin: 0 auto; color: #000; font-size: 11pt; }
+    .receipt-print-page .order-receipt-header, .receipt-print-page .order-receipt-meta,
+    .receipt-print-page .order-receipt-table tr, .receipt-print-page .order-receipt-total { break-inside: avoid; }
 }

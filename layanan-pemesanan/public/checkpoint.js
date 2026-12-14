@@ -13,7 +13,31 @@ let pendingCode;
 let pendingOrder;
 let checkoutDraft;
 let working = false;
+let stockItems = [];
+let stockView;
+let stockBusy = false;
+let restockDraft;
+const lowStockLimit = 5;
 let ledgerVersion = 0;
+const ledgerAllDates = { query: '', label: 'Semua tanggal' };
+let ledgerPeriod = ledgerAllDates;
+const ledgerDate = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeZone: 'Asia/Jakarta' });
+let stockHistoryVersion = 0;
+const stockChange = new Intl.NumberFormat('id-ID', { signDisplay: 'exceptZero' });
+const stockHistoryLabels = new Map([
+    ['restok', 'Penambahan stok'],
+    ['penjualan', 'Penjualan'],
+    ['pembatalan', 'Pengembalian stok karena pembatalan'],
+]);
+let trackingTimer;
+let trackingOrders = [];
+let trackingMarkup = '';
+let trackingRevision = 0;
+let trackingActionInProgress = false;
+let printableReceipt;
+let titleBeforePrint;
+const awaitingOperations = new Map();
+const jakartaDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jakarta', dateStyle: 'short' });
 
 function html(text) {
     const element = document.createElement('span');
@@ -30,7 +54,10 @@ function notice(message, type = 'info') {
 
 function signedOut(message) {
     token = undefined;
+    clearInterval(trackingTimer);
     byId('detail').close();
+    byId('receipt-dialog').close();
+    printableReceipt = undefined;
     byId('account').hidden = true;
     byId('workspace').hidden = true;
     byId('login-panel').hidden = false;
@@ -124,6 +151,7 @@ function renderCart() {
     const savedName = pendingOrder?.nama_pelanggan ?? checkoutDraft?.nama_pelanggan;
     if (savedName) customerField.value = savedName;
     customerField.disabled = locked;
+    byId('reload-menu').disabled = working;
     byId('checkout').disabled = working || (basket.size === 0 && !pendingCode && !checkoutDraft);
     byId('checkout').textContent = pendingCode
         ? 'Lanjutkan ' + pendingCode
@@ -281,6 +309,18 @@ async function submitSale(event) {
         renderCart();
         notice('');
         showSaleReceipt(order, receiptOrder);
+        awaitingOperations.set(order, {
+            kode_pesanan: order,
+            nama_pelanggan: receiptOrder?.nama_pelanggan ?? customer,
+            status_operasional: 'sinkronisasi',
+            tanggal: jakartaDate.format(new Date()),
+        });
+        renderTracking();
+        if (!trackingOrders.length) {
+            byId('tracking-message').textContent = 'Menunggu pesanan masuk ke Operasional…';
+            byId('tracking-message').hidden = false;
+        }
+        loadTracking();
         try {
             await loadMenu();
         } catch (error) {
@@ -435,6 +475,162 @@ function statusBadge(status) {
         html(words(status)) + '</span>';
 }
 
+const trackingActions = new Map([
+    ['siap_diambil', ['selesai', 'Konfirmasi selesai', 'primary']],
+    ['selesai', ['struk', 'Cetak struk', 'quiet']],
+]);
+
+function trackingActionButton(order) {
+    const action = trackingActions.get(order.status_operasional);
+    if (!action) return '';
+
+    const [operation, label, style] = action;
+    return `<button class="${style}" type="button" data-tracking-action="${operation}"
+        data-tracking-code="${html(order.kode_pesanan)}" ${trackingActionInProgress ? 'disabled' : ''}>${label}</button>`;
+}
+
+function renderTracking() {
+    const today = jakartaDate.format(new Date());
+    for (const order of trackingOrders) awaitingOperations.delete(order.kode_pesanan);
+    for (const [code, order] of awaitingOperations) {
+        if (order.tanggal !== today) awaitingOperations.delete(code);
+    }
+
+    const ready = trackingOrders.filter((order) => order.status_operasional === 'siap_diambil');
+    const other = trackingOrders.filter((order) => order.status_operasional !== 'siap_diambil');
+    const orders = [...ready, ...[...awaitingOperations.values()].reverse(), ...other];
+    const markup = orders.map((order) => `
+        <li class="tracking-order" data-state="${html(order.status_operasional)}">
+            <div>
+                <strong class="order-code">${html(order.kode_pesanan)}</strong>
+                <span>${html(order.nama_pelanggan)}</span>
+            </div>
+            <div class="tracking-status">
+                ${statusBadge(order.status_operasional)}
+                ${trackingActionButton(order)}
+            </div>
+        </li>
+    `).join('');
+
+    if (markup !== trackingMarkup) {
+        byId('tracking-list').innerHTML = markup;
+        trackingMarkup = markup;
+    }
+}
+
+async function loadTracking() {
+    const reload = byId('reload-tracking');
+    if (!token || byId('pos').hidden || document.hidden || reload.disabled || trackingActionInProgress) return;
+
+    const revision = trackingRevision;
+    reload.disabled = true;
+    const message = byId('tracking-message');
+    let feedback = '';
+    try {
+        const orders = await api(config.operasional + '/api/v1/pantau-pesanan');
+        if (revision !== trackingRevision || !token) return;
+        trackingOrders = orders;
+        renderTracking();
+        if (!trackingOrders.length && !awaitingOperations.size) feedback = 'Belum ada pesanan POS hari ini.';
+    } catch (error) {
+        if (error.status === 401 || revision !== trackingRevision) return;
+        feedback = 'Status terbaru belum dapat dimuat. Coba muat ulang.';
+    } finally {
+        reload.disabled = false;
+    }
+
+    if (message.textContent !== feedback) message.textContent = feedback;
+    message.hidden = !feedback;
+}
+
+function printReceiptMarkup(receipt) {
+    const formatTime = (value) => historyClock.format(new Date(value)) + ' WIB';
+    const finishTime = receipt.waktu_selesai
+        ? `<div><dt>Selesai</dt><dd>${formatTime(receipt.waktu_selesai)}</dd></div>`
+        : '';
+    const actor = receipt.diselesaikan_oleh
+        ? `<div><dt>Diserahkan oleh</dt><dd>${html(receipt.diselesaikan_oleh)}</dd></div>`
+        : '';
+    const lines = receipt.items.map((item) => `<tr>
+        <td>${html(item.nama_menu)}</td><td>${Number(item.jumlah)}</td>
+        <td class="amount">${money.format(item.harga_satuan)}</td>
+        <td class="amount">${money.format(item.subtotal)}</td>
+    </tr>`).join('');
+
+    return `<article class="order-receipt">
+        <header class="order-receipt-header">
+            <p class="order-receipt-brand">Jackrabbit Coffee Bar</p>
+            <p class="order-receipt-title">Struk pesanan</p>
+        </header>
+        <dl class="order-receipt-meta">
+            <div><dt>Kode pesanan</dt><dd>${html(receipt.kode_pesanan)}</dd></div>
+            <div><dt>Nama pelanggan</dt><dd>${html(receipt.nama_pelanggan)}</dd></div>
+            <div><dt>Waktu transaksi</dt><dd>${formatTime(receipt.waktu_transaksi)}</dd></div>
+            ${finishTime}${actor}
+            <div><dt>Status</dt><dd>Selesai</dd></div>
+        </dl>
+        <table class="order-receipt-table">
+            <thead><tr><th scope="col">Menu</th><th scope="col">Jml</th><th scope="col" class="amount">Harga satuan</th><th scope="col" class="amount">Subtotal</th></tr></thead>
+            <tbody>${lines}</tbody>
+        </table>
+        <p class="order-receipt-total"><span>Total pesanan</span><strong>${money.format(receipt.total)}</strong></p>
+    </article>`;
+}
+
+async function handleTrackingAction(event) {
+    const button = event.target.closest('[data-tracking-action]');
+    if (!button || trackingActionInProgress || !token) return;
+
+    const code = button.dataset.trackingCode;
+    const operation = button.dataset.trackingAction;
+    const finish = operation === 'selesai';
+    if (finish && !window.confirm('Pesanan ' + code + ' sudah diserahkan kepada pelanggan?')) return;
+
+    trackingActionInProgress = true;
+    if (finish) trackingRevision++;
+    renderTracking();
+
+    try {
+        const path = config.operasional + '/api/v1/pantau-pesanan/' + encodeURIComponent(code) + '/' + operation;
+        const receipt = await api(path, { method: finish ? 'PATCH' : 'GET' });
+        if (!token || byId('pos').hidden) return;
+
+        if (finish) {
+            trackingOrders = trackingOrders.map((order) =>
+                order.kode_pesanan === code ? { ...order, status_operasional: receipt.status_operasional } : order
+            );
+            notice('Pesanan ' + code + ' selesai. Struk siap dicetak.');
+        }
+        printableReceipt = receipt;
+        byId('receipt-preview').innerHTML = printReceiptMarkup(receipt);
+        const dialog = byId('receipt-dialog');
+        if (!dialog.open) dialog.showModal();
+    } catch (error) {
+        if (!byId('pos').hidden) explain(error);
+    } finally {
+        trackingActionInProgress = false;
+        renderTracking();
+        if (finish) loadTracking();
+    }
+}
+
+function printOrderReceipt() {
+    if (!printableReceipt || titleBeforePrint !== undefined) return;
+    titleBeforePrint = document.title;
+    document.title = 'Struk Jackrabbit ' + printableReceipt.kode_pesanan;
+    byId('receipt-print-page').innerHTML = printReceiptMarkup(printableReceipt);
+    document.body.classList.add('printing-receipt');
+    window.print();
+}
+
+function finishReceiptPrint() {
+    if (titleBeforePrint === undefined) return;
+    document.body.classList.remove('printing-receipt');
+    byId('receipt-print-page').textContent = '';
+    document.title = titleBeforePrint;
+    titleBeforePrint = undefined;
+}
+
 function renderLedgerRow(sale) {
     const code = html(sale.kode_pesanan);
     const customer = html(sale.nama_pelanggan);
@@ -461,22 +657,72 @@ function renderLedgerRow(sale) {
     </tr>`;
 }
 
+function updateLedgerPeriodFields() {
+    const mode = byId('ledger-period').value;
+    const day = byId('transaction-date');
+    const range = byId('ledger-range-fields');
+    const year = byId('ledger-year');
+
+    day.disabled = mode !== 'tanggal';
+    byId('ledger-single-field').hidden = day.disabled;
+    range.disabled = mode !== 'rentang';
+    range.hidden = range.disabled;
+    year.disabled = mode !== 'tahun';
+    byId('ledger-year-field').hidden = year.disabled;
+    if (!year.disabled && !year.value) year.value = jakartaDate.format(new Date()).slice(0, 4);
+    byId('ledger-end-date').min = byId('ledger-start-date').value;
+}
+
+function formatLedgerDate(value) {
+    return ledgerDate.format(new Date(value + 'T00:00:00+07:00'));
+}
+
+function ledgerSelection() {
+    const mode = byId('ledger-period').value;
+    if (mode === 'tahun') {
+        const year = byId('ledger-year').valueAsNumber;
+        return {
+            query: '?' + new URLSearchParams({ tanggal_dari: year + '-01-01', tanggal_sampai: year + '-12-31' }),
+            label: 'Tahun ' + year,
+        };
+    }
+    if (mode === 'rentang') {
+        const startDate = byId('ledger-start-date').value;
+        const endDate = byId('ledger-end-date').value;
+        return {
+            query: '?' + new URLSearchParams({ tanggal_dari: startDate, tanggal_sampai: endDate }),
+            label: startDate === endDate ? formatLedgerDate(startDate)
+                : formatLedgerDate(startDate) + ' – ' + formatLedgerDate(endDate),
+        };
+    }
+
+    const date = byId('transaction-date').value;
+    return date
+        ? { query: '?' + new URLSearchParams({ tanggal: date }), label: formatLedgerDate(date) }
+        : ledgerAllDates;
+}
+
 async function loadLedger() {
     const version = ++ledgerVersion;
-    const date = byId('transaction-date').value;
-    const query = date ? '?' + new URLSearchParams({ tanggal: date }) : '';
+    const { query, label } = ledgerPeriod;
+    notice('');
+    byId('ledger-period-label').textContent = label;
+    const count = byId('ledger-count');
+    const total = byId('ledger-total');
+    count.textContent = '';
+    total.textContent = '—';
     byId('ledger-rows').innerHTML = '<tr><td colspan="6" class="empty">Memuat transaksi…</td></tr>';
 
     try {
         const items = await api(config.operasional + '/api/v1/pesanan' + query);
         if (version !== ledgerVersion) return;
-        byId('ledger-count').textContent = items.length + ' transaksi';
+        count.textContent = items.length + ' transaksi';
+        total.textContent = money.format(items.reduce((sum, item) => sum + Number(item.total), 0));
         byId('ledger-rows').innerHTML = items.length
             ? items.map(renderLedgerRow).join('')
-            : '<tr><td colspan="6" class="empty">Belum ada transaksi pada tanggal ini.</td></tr>';
+            : '<tr><td colspan="6" class="empty">Belum ada transaksi pada periode ini.</td></tr>';
     } catch (error) {
         if (version !== ledgerVersion) return;
-        byId('ledger-count').textContent = '';
         byId('ledger-rows').textContent = '';
         explain(error);
     }
@@ -523,21 +769,249 @@ async function showOrder(code) {
     }
 }
 
-function showSection(section) {
-    byId('pos').hidden = section !== 'pos';
-    byId('ledger').hidden = section !== 'ledger';
-    byId('queue').hidden = section !== 'queue';
-    byId('nav-pos').classList.toggle('active', section === 'pos');
-    byId('nav-ledger').classList.toggle('active', section === 'ledger');
-    byId('nav-pos').setAttribute('aria-pressed', String(section === 'pos'));
-    byId('nav-ledger').setAttribute('aria-pressed', String(section === 'ledger'));
-    byId('nav-queue').classList.toggle('active', section === 'queue');
-    byId('nav-queue').setAttribute('aria-pressed', String(section === 'queue'));
+function rememberRestock(draft) {
+    restockDraft = draft;
+    const key = 'jackrabbit-cp2-restock-' + profile.username;
+    if (draft) sessionStorage.setItem(key, JSON.stringify(draft));
+    else sessionStorage.removeItem(key);
+}
+
+function updateStockControls() {
+    byId('reload-stock').disabled = stockBusy;
+    byId('stock-filter').disabled = stockBusy;
+    if (stockView !== 'petugas') return;
+
+    const select = byId('restock-menu');
+    const units = byId('restock-quantity');
+    const submit = byId('restock-submit');
+    const selected = stockItems.find((item) => item.kode_menu === select.value);
+
+    select.disabled = stockBusy || Boolean(restockDraft) || !stockItems.length;
+    units.disabled = select.disabled;
+    submit.disabled = stockBusy || (!selected && !restockDraft);
+    submit.textContent = restockDraft ? 'Coba simpan lagi' : 'Simpan penambahan';
+    byId('restock-current').textContent = selected ? 'Stok tercatat ' + selected.stok + ' unit' : '';
+}
+
+function stockState(stock) {
+    if (stock === 0) return 'stok_habis';
+    return stock <= lowStockLimit ? 'stok_menipis' : 'stok_tersedia';
+}
+
+const stockLabels = {
+    stok_habis: 'Habis',
+    stok_menipis: 'Menipis',
+    stok_tersedia: 'Tersedia',
+};
+
+function renderStock() {
+    const select = byId('restock-menu');
+    const chosen = restockDraft?.kode_menu ?? select.value;
+    const sorted = [...stockItems].sort((a, b) => a.stok - b.stok || a.nama_menu.localeCompare(b.nama_menu, 'id'));
+    const depleted = sorted.filter((item) => item.stok === 0).length;
+    const needRestock = sorted.filter((item) => item.stok <= lowStockLimit).length;
+    const filter = stockView === 'pemilik' ? byId('stock-filter').value : '';
+    const visible = sorted.filter((item) => {
+        if (filter === 'perlu') return item.stok <= lowStockLimit;
+        return !filter || stockState(item.stok) === filter;
+    });
+    byId('stock-count').textContent = sorted.length
+        ? depleted + ' habis · ' + (needRestock - depleted) + ' menipis'
+        : 'Belum ada menu.';
+    byId('stock-list').innerHTML = visible.map((item) => {
+        const state = stockState(item.stok);
+        return `<li class="stock-row">
+            <div><strong>${html(item.nama_menu)}</strong><span class="order-code">${html(item.kode_menu)}</span></div>
+            <span class="stock-units">${item.stok} unit</span>
+            <span class="status-badge" data-state="${state}">${stockLabels[state]}</span>
+        </li>`;
+    }).join('') || (sorted.length ? '<li class="empty">Tidak ada menu yang cocok dengan filter ini.</li>' : '');
+
+    if (stockView !== 'petugas') return;
+    select.innerHTML = '<option value="">Pilih menu</option>' + sorted.map((item) =>
+        `<option value="${html(item.kode_menu)}">${html(item.nama_menu)} · ${item.stok} unit</option>`
+    ).join('');
+    select.value = chosen;
+    if (restockDraft) byId('restock-quantity').value = restockDraft.jumlah;
+    updateStockControls();
+}
+
+async function loadStock() {
+    if (!stockView || stockBusy) return;
+    stockBusy = true;
+    updateStockControls();
+    if (!stockItems.length) byId('stock-count').textContent = 'Memuat stok…';
+
+    try {
+        const path = stockView === 'petugas' ? '/api/v1/stok/operasional' : '/api/v1/menu';
+        stockItems = await api(config.inventori + path);
+        renderStock();
+        if (restockDraft && !byId('stock').hidden) {
+            notice('Hasil penyimpanan sebelumnya belum diketahui. Klik Coba simpan lagi untuk memakai pencatatan yang sama.');
+        }
+    } catch (error) {
+        if (!stockItems.length) byId('stock-count').textContent = '';
+        if (!byId('stock').hidden) explain(error);
+    } finally {
+        stockBusy = false;
+        updateStockControls();
+    }
+}
+
+async function submitRestock(event) {
+    event.preventDefault();
+    if (stockView !== 'petugas' || stockBusy) return;
+
+    if (!restockDraft) {
+        if (!byId('restock-form').reportValidity()) return;
+        rememberRestock({
+            kode_menu: byId('restock-menu').value,
+            jumlah: byId('restock-quantity').valueAsNumber,
+            restok_id: crypto.randomUUID(),
+        });
+    }
+
+    stockBusy = true;
+    updateStockControls();
     notice('');
 
-    if (section === 'pos') loadPos();
+    try {
+        const item = await api(config.inventori + '/api/v1/stok/tambah', { method: 'POST', data: restockDraft });
+        rememberRestock(null);
+        stockItems = [...stockItems.filter((menu) => menu.kode_menu !== item.kode_menu), item];
+        byId('restock-menu').value = item.kode_menu;
+        byId('restock-quantity').value = '';
+        renderStock();
+        if (!byId('stock').hidden) notice('Penambahan stok ' + item.nama_menu + ' tersimpan. Stok sekarang ' + item.stok + ' unit.');
+    } catch (error) {
+        if ([403, 404, 409, 422].includes(error.status)) rememberRestock(null);
+        if (!byId('stock').hidden) {
+            if (!error.status || error.status >= 500) {
+                notice('Hasil penyimpanan belum diketahui. Klik Coba simpan lagi untuk mengecek pencatatan yang sama.', 'error');
+            } else {
+                explain(error);
+            }
+        }
+    } finally {
+        stockBusy = false;
+        updateStockControls();
+    }
+}
+
+function stockHistoryMessage(message) {
+    byId('stock-history-rows').innerHTML = '<tr><td class="empty" colspan="5">' + html(message) + '</td></tr>';
+}
+
+function renderStockHistoryRow(entry) {
+    const label = stockHistoryLabels.get(entry.alasan) ?? words(entry.alasan);
+    const time = `<time datetime="${html(entry.waktu)}">${historyClock.format(new Date(entry.waktu))}</time>`;
+    const reference = entry.kode_pesanan
+        ? `<span class="stock-history-ref order-code">${html(entry.kode_pesanan)}</span>`
+        : '';
+    const actor = html(entry.oleh);
+
+    return `<tr>
+        <td>
+            <strong>${html(label)}</strong>${reference}
+            <div class="ledger-compact muted"><span>${time} WIB</span><span>${actor}</span></div>
+        </td>
+        <td class="ledger-wide">${time}</td>
+        <td class="ledger-wide">${actor}</td>
+        <td class="amount stock-history-delta" data-direction="${entry.perubahan > 0 ? 'tambah' : 'kurang'}">${stockChange.format(entry.perubahan)} unit</td>
+        <td class="amount">${Number(entry.stok_sesudah)} unit</td>
+    </tr>`;
+}
+
+async function loadStockHistory() {
+    const code = byId('stock-history-menu').value;
+    const version = ++stockHistoryVersion;
+    const reload = byId('reload-stock-history');
+    const summary = byId('stock-history-summary');
+    summary.textContent = '';
+    notice('');
+    if (!code) {
+        reload.disabled = false;
+        stockHistoryMessage('Pilih menu untuk melihat riwayat stok.');
+        return;
+    }
+
+    reload.disabled = true;
+    stockHistoryMessage('Memuat riwayat stok…');
+
+    try {
+        const path = config.inventori + '/api/v1/menu/' + encodeURIComponent(code);
+        const [item, history] = await Promise.all([api(path), api(path + '/riwayat-stok')]);
+        if (version !== stockHistoryVersion) return;
+        summary.textContent = 'Stok saat ini ' + item.stok + ' unit · ' +
+            history.length + (history.length === 50 ? ' catatan terbaru' : ' catatan');
+        if (history.length) {
+            byId('stock-history-rows').innerHTML = history.map(renderStockHistoryRow).join('');
+        } else {
+            stockHistoryMessage('Belum ada perubahan stok untuk menu ini.');
+        }
+    } catch (error) {
+        if (version !== stockHistoryVersion || error.status === 401) return;
+        stockHistoryMessage('Riwayat stok belum dapat dimuat.');
+        explain(error);
+    } finally {
+        if (version === stockHistoryVersion) reload.disabled = false;
+    }
+}
+
+async function loadStockHistoryMenus() {
+    const version = ++stockHistoryVersion;
+    const select = byId('stock-history-menu');
+    const reload = byId('reload-stock-history');
+    const previous = select.value;
+    select.disabled = true;
+    reload.disabled = true;
+    byId('stock-history-summary').textContent = '';
+    stockHistoryMessage('Memuat daftar menu…');
+
+    try {
+        const items = await api(config.inventori + '/api/v1/menu');
+        if (version !== stockHistoryVersion) return;
+        select.innerHTML = '<option value="">Pilih menu</option>' + items.map((item) =>
+            `<option value="${html(item.kode_menu)}">${html(item.nama_menu)}</option>`
+        ).join('');
+        if (!items.length) {
+            stockHistoryMessage('Belum ada menu yang bisa ditampilkan.');
+            return;
+        }
+
+        select.disabled = false;
+        select.value = items.some((item) => item.kode_menu === previous) ? previous : items[0].kode_menu;
+        await loadStockHistory();
+    } catch (error) {
+        if (version !== stockHistoryVersion || error.status === 401) return;
+        stockHistoryMessage('Daftar menu belum dapat dimuat.');
+        explain(error);
+    } finally {
+        if (version === stockHistoryVersion) reload.disabled = false;
+    }
+}
+
+function showSection(section) {
+    for (const page of ['pos', 'ledger', 'queue', 'stock', 'stock-history']) {
+        const active = section === page;
+        byId(page).hidden = !active;
+        byId('nav-' + page).classList.toggle('active', active);
+        byId('nav-' + page).setAttribute('aria-pressed', String(active));
+    }
+    notice('');
+
+    clearInterval(trackingTimer);
+    if (section === 'pos') {
+        loadPos();
+        loadTracking();
+        trackingTimer = setInterval(loadTracking, 5000);
+    }
     if (section === 'ledger') loadLedger();
+    else ledgerVersion++;
     if (section === 'queue') loadQueue();
+    if (section === 'stock') loadStock();
+    if (section === 'stock-history') loadStockHistoryMenus();
+    else stockHistoryVersion++;
 }
 
 async function start() {
@@ -566,14 +1040,34 @@ async function start() {
         const canManageQueue = canReadOperations && profile.scope.includes('operasional:tulis');
         const canReadLedger = canReadOperations && !canManageQueue;
 
-        byId('navigation').hidden = [canSell, canManageQueue, canReadLedger].filter(Boolean).length < 2;
+        const canReadStockHistory = profile.peran.includes('pemilik') && profile.scope.includes('inventori:baca');
+
         byId('nav-pos').hidden = !canSell;
         byId('nav-queue').hidden = !canManageQueue;
+        stockView = canManageQueue ? 'petugas' : canReadStockHistory ? 'pemilik' : undefined;
+        const stockTitle = stockView === 'pemilik' ? 'Pantau Stok' : 'Stok Menu';
+        byId('nav-stock').hidden = !stockView;
+        byId('nav-stock').textContent = stockTitle;
+        byId('stock-page-title').textContent = stockTitle;
+        byId('restock-form').hidden = stockView !== 'petugas';
+        byId('stock-filter-label').hidden = stockView !== 'pemilik';
         byId('nav-ledger').hidden = !canReadLedger;
+        byId('nav-stock-history').hidden = !canReadStockHistory;
+        byId('navigation').hidden = byId('navigation').querySelectorAll('button:not([hidden])').length < 2;
+
+        if (canManageQueue) {
+            const key = 'jackrabbit-cp2-restock-' + profile.username;
+            try {
+                restockDraft = JSON.parse(sessionStorage.getItem(key));
+            } catch {
+                rememberRestock(null);
+            }
+        }
 
         if (canSell) showSection('pos');
         else if (canManageQueue) showSection('queue');
         else if (canReadLedger) showSection('ledger');
+        else if (canReadStockHistory) showSection('stock-history');
         else notice('Akun ini belum memiliki akses ke kasir atau buku transaksi.', 'error');
     } catch (error) {
         if (error.status !== 401) signedOut('Profil belum dapat dimuat. Silakan coba masuk lagi.');
@@ -583,7 +1077,30 @@ async function start() {
 byId('nav-pos').addEventListener('click', () => showSection('pos'));
 byId('nav-ledger').addEventListener('click', () => showSection('ledger'));
 byId('nav-queue').addEventListener('click', () => showSection('queue'));
+byId('nav-stock').addEventListener('click', () => showSection('stock'));
+byId('nav-stock-history').addEventListener('click', () => showSection('stock-history'));
+byId('stock-history-menu').addEventListener('change', loadStockHistory);
+byId('reload-stock-history').addEventListener('click', () => {
+    if (byId('stock-history-menu').disabled) loadStockHistoryMenus();
+    else loadStockHistory();
+});
+byId('reload-stock').addEventListener('click', loadStock);
+byId('stock-filter').addEventListener('change', renderStock);
+byId('restock-menu').addEventListener('change', updateStockControls);
+byId('restock-form').addEventListener('submit', submitRestock);
+byId('reload-menu').addEventListener('click', async () => {
+    try {
+        await loadMenu();
+    } catch (error) {
+        explain(error);
+    }
+});
 byId('reload-queue').addEventListener('click', () => loadQueue());
+byId('reload-tracking').addEventListener('click', loadTracking);
+byId('tracking-list').addEventListener('click', handleTrackingAction);
+byId('print-order-receipt').addEventListener('click', printOrderReceipt);
+window.addEventListener('afterprint', finishReceiptPrint);
+document.addEventListener('visibilitychange', loadTracking);
 byId('queue-filters').addEventListener('input', () => {
     if (!byId('reload-queue').disabled) renderQueue();
 });
@@ -613,13 +1130,19 @@ byId('dismiss-receipt').addEventListener('click', () => {
     byId('pos-title').focus();
 });
 byId('cancel-pending').addEventListener('click', cancelPending);
+byId('ledger-period').addEventListener('change', updateLedgerPeriodFields);
+byId('ledger-start-date').addEventListener('input', updateLedgerPeriodFields);
 byId('date-filter').addEventListener('submit', (event) => {
     event.preventDefault();
-    loadLedger();
+    if (!event.currentTarget.reportValidity()) return;
+    ledgerPeriod = ledgerSelection();
+    return loadLedger();
 });
 byId('clear-date').addEventListener('click', () => {
     byId('date-filter').reset();
-    loadLedger();
+    updateLedgerPeriodFields();
+    ledgerPeriod = ledgerAllDates;
+    return loadLedger();
 });
 byId('ledger-rows').addEventListener('click', (event) => {
     const button = event.target.closest('[data-order]');

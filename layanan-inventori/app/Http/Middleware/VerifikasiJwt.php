@@ -18,8 +18,12 @@ class VerifikasiJwt
 {
     private const PERAN_PEGAWAI = ['kasir', 'pemilik', 'petugas-operasional'];
 
-    public function handle(Request $request, Closure $next, ?string $scopeWajib = null): Response
-    {
+    public function handle(
+        Request $request,
+        Closure $next,
+        ?string $scopeWajib = null,
+        ?string $peranWajib = null,
+    ): Response {
         $token = $request->bearerToken();
 
         if ($token === null || $token === '') {
@@ -89,6 +93,16 @@ class VerifikasiJwt
                     ? array_values(array_intersect(self::PERAN_PEGAWAI, array_filter($peran, 'is_string')))
                     : [],
             ];
+        }
+
+        if ($peranWajib !== null && ! in_array($peranWajib, $pengguna['peran'] ?? [], true)) {
+            return $this->tolak(
+                $request,
+                403,
+                'Akses ditolak',
+                'Operasi ini memerlukan akun petugas operasional.',
+                'Bearer error="insufficient_scope", scope="'.$scopeWajib.'"',
+            );
         }
 
         $request->attributes->set('klien', $klien);

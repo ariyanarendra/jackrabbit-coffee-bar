@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 class VerifikasiAkses
 {
-    public function handle(Request $request, Closure $next, string $scopeWajib): Response
+    public function handle(Request $request, Closure $next, string $scopeWajib, ?string $akunWajib = null): Response
     {
         $token = $request->bearerToken();
 
@@ -62,8 +62,17 @@ class VerifikasiAkses
 
         $request->attributes->set('oidc_client', $klaim['azp'] ?? null);
 
-        if ($scopeWajib === 'operasional:tulis') {
-            $username = $klaim['preferred_username'] ?? $klaim['username'] ?? null;
+        $username = $klaim['preferred_username'] ?? $klaim['username'] ?? null;
+        if ($akunWajib === 'kasir' && (
+            ($klaim['azp'] ?? null) !== 'jackrabbit-web'
+            || ! is_string($username)
+            || $username === ''
+            || str_starts_with($username, 'service-account-')
+        )) {
+            return $this->tolak($request, 403, 'Akses ditolak', 'Operasi ini memerlukan akun Kasir di ruang kerja Jackrabbit.');
+        }
+
+        if ($scopeWajib === 'operasional:tulis' || $akunWajib === 'kasir') {
             $klien = $klaim['azp'] ?? $klaim['client_id'] ?? null;
             $sub = $klaim['sub'] ?? null;
 

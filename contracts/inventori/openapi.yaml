@@ -177,6 +177,97 @@ paths:
         '500':
           $ref: '#/components/responses/KesalahanInternal'
 
+  /stok/operasional:
+    get:
+      tags:
+        - Inventori
+      operationId: daftarStokUntukPetugas
+      summary: Melihat persediaan menu dari ruang kerja Petugas Operasional
+      description: Khusus akun Petugas Operasional.
+      security:
+        - JackrabbitOAuth: ['operasional:tulis']
+      responses:
+        '200':
+          description: Daftar menu beserta stok terkini berhasil dibaca
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Menu'
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/ScopeTidakCukup'
+        '429':
+          $ref: '#/components/responses/TerlaluBanyakPermintaan'
+        '500':
+          $ref: '#/components/responses/KesalahanInternal'
+
+  /stok/tambah:
+    post:
+      tags:
+        - Inventori
+      operationId: tambahStokPetugas
+      summary: Mencatat persediaan yang diterima petugas
+      description: >
+        Menambah stok menu dan mencatatnya di riwayat dalam satu transaksi.
+        Mengulang restok_id yang sama untuk menu, jumlah, dan petugas yang sama
+        mengembalikan stok terkini tanpa menambahnya lagi.
+      security:
+        - JackrabbitOAuth: ['operasional:tulis']
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kode_menu, jumlah, restok_id]
+              properties:
+                kode_menu:
+                  type: string
+                  maxLength: 255
+                  example: MNU-001
+                jumlah:
+                  type: integer
+                  minimum: 1
+                  maximum: 10000
+                  example: 6
+                restok_id:
+                  type: string
+                  format: uuid
+                  description: ID pencatatan yang dibangkitkan oleh klien dan dipakai kembali saat mencoba ulang.
+      responses:
+        '200':
+          description: Penambahan tercatat dan stok terkini dikembalikan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MenuResponse'
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/ScopeTidakCukup'
+        '404':
+          $ref: '#/components/responses/MenuTidakDitemukan'
+        '409':
+          description: ID penambahan sudah digunakan dengan jumlah atau petugas lain untuk menu yang sama
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          $ref: '#/components/responses/RequestTidakValid'
+        '429':
+          $ref: '#/components/responses/TerlaluBanyakPermintaan'
+        '500':
+          $ref: '#/components/responses/KesalahanInternal'
+
   /stok/cek:
     post:
       tags:
@@ -358,6 +449,7 @@ components:
           scopes:
             'inventori:baca': Melihat menu, memeriksa stok, dan membaca riwayat stok
             'inventori:tulis': Mengurangi stok untuk pesanan
+            'operasional:tulis': Membaca persediaan dan mencatat restok sebagai Petugas Operasional
 
   responses:
     TidakTerautentikasi:
@@ -646,14 +738,16 @@ components:
       properties:
         kode_pesanan:
           type: string
+          nullable: true
+          description: Kode pesanan terkait, atau null untuk penambahan stok manual.
           example: PSN-000001
         perubahan:
           type: integer
-          maximum: -1
+          description: Negatif untuk penjualan, positif untuk pembatalan atau restok.
           example: -2
         alasan:
           type: string
-          enum: [penjualan, pembatalan]
+          enum: [penjualan, pembatalan, restok]
         stok_sesudah:
           type: integer
           minimum: 0

@@ -21,6 +21,14 @@ Route::prefix('v1')->middleware('throttle:per-klien')->group(function (): void {
         ->middleware('jwt:inventori:baca')
         ->name('inventori.menu.riwayat-stok');
 
+    Route::get('stok/operasional', [InventoriController::class, 'index'])
+        ->middleware('jwt:operasional:tulis,petugas-operasional')
+        ->name('inventori.stok.operasional');
+
+    Route::post('stok/tambah', [InventoriController::class, 'tambahStok'])
+        ->middleware('jwt:operasional:tulis,petugas-operasional')
+        ->name('inventori.stok.tambah');
+
     Route::post('stok/cek', [InventoriController::class, 'cekStok'])
         ->middleware('jwt:inventori:baca')
         ->name('inventori.stok.cek');

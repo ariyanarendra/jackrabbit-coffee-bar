@@ -16,6 +16,7 @@ class RiwayatStok extends Model
     protected $fillable = [
         'menu_id',
         'kode_pesanan',
+        'restok_id',
         'perubahan',
         'alasan',
         'stok_sesudah',

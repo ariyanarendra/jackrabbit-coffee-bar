@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\Inventori\CekStokAction;
 use App\Actions\Inventori\KurangiStokAction;
+use App\Actions\Inventori\TambahStokAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Inventori\CekStokRequest;
 use App\Http\Requests\Api\V1\Inventori\KurangiStokRequest;
+use App\Http\Requests\Api\V1\Inventori\TambahStokRequest;
 use App\Http\Resources\Api\V1\MenuResource;
 use App\Http\Resources\Api\V1\RiwayatStokResource;
 use App\Models\Menu;
@@ -47,6 +49,19 @@ class InventoriController extends Controller
         return response()->json([
             'data' => $action->handle($validated['items']),
         ]);
+    }
+
+    public function tambahStok(TambahStokRequest $request, TambahStokAction $action): MenuResource
+    {
+        $data = $request->validated();
+
+        return new MenuResource($action->handle(
+            $data['kode_menu'],
+            (int) $data['jumlah'],
+            strtolower($data['restok_id']),
+            $request->attributes->get('pengguna'),
+            $request->attributes->get('klien'),
+        ));
     }
 
     public function kurangiStok(

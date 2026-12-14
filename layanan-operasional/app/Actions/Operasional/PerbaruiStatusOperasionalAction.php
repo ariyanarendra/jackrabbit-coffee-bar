@@ -12,14 +12,17 @@ class PerbaruiStatusOperasionalAction
         string $kode,
         string $statusTujuan,
         string $pelaku,
+        ?string $kanal = null,
     ): PesananOperasional {
         return DB::transaction(function () use (
             $kode,
             $statusTujuan,
             $pelaku,
+            $kanal,
         ): PesananOperasional {
             $pesanan = PesananOperasional::query()
                 ->where('kode_pesanan', $kode)
+                ->when($kanal !== null, fn ($query) => $query->where('kanal', $kanal))
                 ->lockForUpdate()
                 ->firstOrFail();
 
@@ -72,6 +75,6 @@ class PerbaruiStatusOperasionalAction
             ]);
 
             return $pesanan->refresh();
-        });
+        }, 3);
     }
 }

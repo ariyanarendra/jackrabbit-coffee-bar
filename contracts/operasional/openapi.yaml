@@ -21,6 +21,108 @@ tags:
     description: Pengelolaan pesanan oleh bagian operasional
 
 paths:
+  /pantau-pesanan:
+    get:
+      tags:
+        - Operasional
+      operationId: pantauPesananKasir
+      security:
+        - JackrabbitOAuth: ['pesanan:tulis']
+      summary: Melihat status pesanan POS hari ini dari Kasir
+      description: >
+        Mengembalikan kode, nama pelanggan, dan status pengerjaan pesanan POS
+        yang sudah diterima Operasional pada tanggal transaksi hari ini (WIB).
+      responses:
+        '200':
+          description: Status pesanan POS berhasil diperoleh
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [kode_pesanan, nama_pelanggan, status_operasional]
+                      properties:
+                        kode_pesanan:
+                          type: string
+                          example: PSN-000001
+                        nama_pelanggan:
+                          type: string
+                          example: Pelanggan Demo
+                        status_operasional:
+                          $ref: '#/components/schemas/StatusOperasional'
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/IzinTidakCukup'
+        '503':
+          $ref: '#/components/responses/LayananAutentikasiTidakTersedia'
+        '500':
+          $ref: '#/components/responses/KesalahanInternal'
+
+  /pantau-pesanan/{kode}/selesai:
+    patch:
+      tags: [Operasional]
+      operationId: selesaikanPesananKasir
+      security:
+        - JackrabbitOAuth: ['pesanan:tulis']
+      summary: Mengonfirmasi penyerahan pesanan POS oleh Kasir
+      description: >
+        Akun Kasir dapat menyelesaikan pesanan dari status siap_diambil.
+        Jika pesanan sudah selesai, permintaan ulang mengembalikan struk yang sama.
+      parameters:
+        - $ref: '#/components/parameters/KodePesanan'
+      responses:
+        '200':
+          $ref: '#/components/responses/StrukKasir'
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/IzinTidakCukup'
+        '404':
+          $ref: '#/components/responses/PesananTidakDitemukan'
+        '409':
+          $ref: '#/components/responses/PerubahanStatusTidakValid'
+        '503':
+          $ref: '#/components/responses/LayananAutentikasiTidakTersedia'
+        '500':
+          $ref: '#/components/responses/KesalahanInternal'
+
+  /pantau-pesanan/{kode}/struk:
+    get:
+      tags: [Operasional]
+      operationId: lihatStrukKasir
+      security:
+        - JackrabbitOAuth: ['pesanan:tulis']
+      summary: Mengambil rincian struk pesanan POS yang sudah selesai
+      description: >
+        Akun Kasir dapat membaca rincian dari transaksi asli untuk mencetak ulang struk.
+      parameters:
+        - $ref: '#/components/parameters/KodePesanan'
+      responses:
+        '200':
+          $ref: '#/components/responses/StrukKasir'
+        '401':
+          $ref: '#/components/responses/TidakTerautentikasi'
+        '403':
+          $ref: '#/components/responses/IzinTidakCukup'
+        '404':
+          $ref: '#/components/responses/PesananTidakDitemukan'
+        '409':
+          description: Pesanan belum selesai dan struk belum tersedia
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          $ref: '#/components/responses/LayananAutentikasiTidakTersedia'
+        '500':
+          $ref: '#/components/responses/KesalahanInternal'
+
   /pesanan:
     get:
       tags:
@@ -31,16 +133,30 @@ paths:
       summary: Menampilkan daftar pesanan operasional
       description: >
         Mengambil seluruh pesanan yang telah diterima dari event
-        PesananDikonfirmasi. Hasil dapat disaring berdasarkan status
-        operasional.
+        PesananDikonfirmasi. Hasil dapat disaring berdasarkan status operasional
+        dan tanggal transaksi dalam WIB.
       parameters:
         - name: tanggal
           in: query
-          description: Tanggal terjadinya transaksi di zona waktu WIB.
+          description: Satu tanggal transaksi dalam WIB. Gunakan terpisah dari filter rentang.
           schema:
             type: string
             format: date
           example: '2026-11-29'
+        - name: tanggal_dari
+          in: query
+          description: Batas awal yang inklusif dalam WIB. Gunakan bersama tanggal_sampai.
+          schema:
+            type: string
+            format: date
+          example: '2026-11-01'
+        - name: tanggal_sampai
+          in: query
+          description: Batas akhir yang inklusif dalam WIB. Gunakan bersama tanggal_dari.
+          schema:
+            type: string
+            format: date
+          example: '2026-11-30'
         - name: status_operasional
           in: query
           required: false
@@ -149,6 +265,7 @@ components:
           scopes:
             'operasional:baca': Membaca data operasional
             'operasional:tulis': Menyimpan perubahan data operasional
+            'pesanan:tulis': Izin Kasir untuk membaca status POS, mencatat penyerahan, dan membuka struk
         clientCredentials:
           tokenUrl: http://localhost:8092/realms/jackrabbit/protocol/openid-connect/token
           scopes:
@@ -165,6 +282,18 @@ components:
         example: PSN-000001
 
   responses:
+    StrukKasir:
+      description: Rincian pesanan POS yang sudah selesai
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [data]
+            properties:
+              data:
+                $ref: '#/components/schemas/StrukPesanan'
+
     TidakTerautentikasi:
       description: Token tidak disertakan, tidak valid, atau kedaluwarsa
       headers:
@@ -345,6 +474,39 @@ components:
           type: string
           format: date-time
           example: '2026-12-11T08:54:00+00:00'
+
+    StrukPesanan:
+      type: object
+      additionalProperties: false
+      required: [kode_pesanan, nama_pelanggan, status_operasional, total, waktu_transaksi, waktu_selesai, diselesaikan_oleh, items]
+      properties:
+        kode_pesanan:
+          type: string
+          example: PSN-000019
+        nama_pelanggan:
+          type: string
+          example: Pelanggan demo
+        status_operasional:
+          type: string
+          const: selesai
+        total:
+          type: integer
+          minimum: 0
+          example: 28000
+        waktu_transaksi:
+          type: string
+          format: date-time
+        waktu_selesai:
+          type: [string, 'null']
+          format: date-time
+          description: Kosong untuk pesanan lama yang selesai sebelum riwayat status dicatat.
+        diselesaikan_oleh:
+          type: [string, 'null']
+          example: ari
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PesananItem'
 
     PesananItem:
       type: object

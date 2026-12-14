@@ -239,6 +239,51 @@ class AkunPenggunaTest extends TestCase
         $this->assertDatabaseCount('riwayat_stok', 0);
     }
 
+    public function test_petugas_menambah_stok_satu_kali_dan_pemilik_dapat_membaca_riwayatnya(): void
+    {
+        $menu = $this->buatMenu();
+        $menu->update(['stok' => 0]);
+        $token = $this->tokenPegawai('petugas-demo', ['petugas-operasional'], 'openid operasional:baca operasional:tulis');
+        $payload = ['kode_menu' => self::KODE_MENU, 'jumlah' => 6, 'restok_id' => (string) Str::uuid()];
+
+        $this->withToken($token)->getJson('/api/v1/stok/operasional')
+            ->assertOk()
+            ->assertJsonPath('data.0.stok', 0);
+        $this->postJson('/api/v1/stok/tambah', $payload)->assertOk()->assertJsonPath('data.stok', 6);
+        $this->postJson('/api/v1/stok/tambah', $payload)->assertOk()->assertJsonPath('data.stok', 6);
+        $this->postJson('/api/v1/stok/tambah', [...$payload, 'jumlah' => 7])->assertConflict();
+        $this->postJson('/api/v1/stok/tambah', [...$payload, 'jumlah' => 0])->assertUnprocessable();
+        $this->assertSame(6, $menu->refresh()->stok);
+        $this->assertDatabaseCount('riwayat_stok', 1);
+        $this->assertDatabaseHas('riwayat_stok', ['restok_id' => $payload['restok_id'], 'oleh' => 'petugas-demo']);
+
+        $this->withToken($this->tokenAri())->getJson('/api/v1/menu/'.self::KODE_MENU)
+            ->assertOk()
+            ->assertJsonPath('data.stok', 6);
+        $this->withToken($this->tokenTia())->getJson(self::RIWAYAT_URL)
+            ->assertOk()
+            ->assertJsonPath('data.0.kode_pesanan', null)
+            ->assertJsonPath('data.0.alasan', 'restok')
+            ->assertJsonPath('data.0.perubahan', 6)
+            ->assertJsonPath('data.0.stok_sesudah', 6);
+    }
+
+    public function test_restok_memerlukan_scope_dan_peran_petugas_operasional(): void
+    {
+        $menu = $this->buatMenu();
+        $payload = ['kode_menu' => self::KODE_MENU, 'jumlah' => 3, 'restok_id' => (string) Str::uuid()];
+
+        $this->postJson('/api/v1/stok/tambah', $payload)->assertUnauthorized();
+        $this->withToken($this->tokenAri())->postJson('/api/v1/stok/tambah', $payload)->assertForbidden();
+        $this->withToken($this->tokenPegawai('pegawai', ['kasir'], 'openid operasional:tulis'))
+            ->getJson('/api/v1/stok/operasional')
+            ->assertForbidden();
+        $this->postJson('/api/v1/stok/tambah', $payload)->assertForbidden();
+
+        $this->assertSame(10, $menu->refresh()->stok);
+        $this->assertDatabaseEmpty('riwayat_stok');
+    }
+
     private function buatMenu(): Menu
     {
         return Menu::query()->create([
